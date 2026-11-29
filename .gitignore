@@ -1,0 +1,34 @@
+# Python environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Environment variables and secrets
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE
+.vscode/
+
+# Temporary files
+*.tmp
+*.log
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Generated datasets
+data/raw/*
+data/processed/*
+data/external/*
+
+# Backups
+backups/
+models/trained/*.joblib

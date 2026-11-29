@@ -1,0 +1,10 @@
+pandas
+numpy
+requests
+pyarrow
+matplotlib
+seaborn
+scikit-learn
+joblib
+streamlit
+pyspark

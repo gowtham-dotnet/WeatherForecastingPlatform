@@ -1,0 +1,9 @@
+scale_factor,records,engine,dataframe_creation_seconds,aggregation_median_seconds,aggregation_min_seconds,aggregation_max_seconds,repeats,correctness_verified,data_type
+1,210432,Pandas,0.0,0.020980100031010807,0.017851300071924925,0.026683200034312904,3,True,original historical data
+1,210432,PySpark,30.61198029993102,20.425135000026785,20.125837599975057,20.64810230000876,3,True,original historical data
+2,420864,Pandas,0.0,0.03190149995498359,0.03146800003014505,0.04092469997704029,3,True,repeated historical rows; synthetic workload
+2,420864,PySpark,30.86251930007711,19.956687500001863,19.824070499977097,20.83990859996993,3,True,repeated historical rows; synthetic workload
+5,1052160,Pandas,0.0,0.06944019999355078,0.06795950001105666,0.08784310007467866,3,True,repeated historical rows; synthetic workload
+5,1052160,PySpark,45.58719069999643,20.49945000000298,20.388791400007904,20.501911900006235,3,True,repeated historical rows; synthetic workload
+10,2104320,Pandas,0.0,0.12455229996703565,0.12012820004019886,0.1259552000556141,3,True,repeated historical rows; synthetic workload
+10,2104320,PySpark,73.77967619989067,20.492910599918105,19.963494100025855,20.839743199991062,3,True,repeated historical rows; synthetic workload

@@ -1,0 +1,36 @@
+{
+  "experiment": "Weather scalability experiment V2",
+  "source_dataset": "C:\\PavanDessertation\\WeatherForecastingPlatform\\data\\processed\\weather_multicity_2019_2024.parquet",
+  "source_records": 210432,
+  "source_cities": [
+    "Cork",
+    "Dublin",
+    "Galway",
+    "Limerick"
+  ],
+  "scale_factors": [
+    1,
+    2,
+    5,
+    10
+  ],
+  "repeats_per_engine_and_scale": 3,
+  "warmup_runs_per_engine_and_scale": 1,
+  "scaled_data_method": "Rows from the original dataset are concatenated repeatedly. Scaled rows are benchmark workload copies, not independent observations or new meteorological measurements.",
+  "python_version": "3.13.7",
+  "python_executable": "C:\\PavanDessertation\\WeatherForecastingPlatform\\.venv\\Scripts\\python.exe",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "spark_version": "4.2.0",
+  "spark_master": "local[*]",
+  "spark_shuffle_partitions": 4,
+  "arrow_enabled": false,
+  "timing_method": "Median of repeated aggregation runs after one untimed warm-up. Spark DataFrame creation and count are recorded separately. Pandas and Spark aggregation timings are not end-to-end pipeline timings.",
+  "limitations": [
+    "Spark runs locally, not on a distributed cluster.",
+    "Repeated rows do not represent new independent weather data.",
+    "Results depend on this computer and software environment.",
+    "No memory measurement is collected by this script."
+  ],
+  "results_file": "C:\\PavanDessertation\\WeatherForecastingPlatform\\reports\\scalability_results_v2.csv",
+  "results_correctness_verified": true
+}

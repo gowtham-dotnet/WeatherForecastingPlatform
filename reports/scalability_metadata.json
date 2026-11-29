@@ -1,0 +1,18 @@
+{
+  "python_version": "3.13.7",
+  "python_executable": "C:\\PavanDessertation\\WeatherForecastingPlatform\\.venv\\Scripts\\python.exe",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "dataset": "C:\\PavanDessertation\\WeatherForecastingPlatform\\data\\processed\\weather_multicity_2019_2024.parquet",
+  "records": 210432,
+  "cities": [
+    "Cork",
+    "Dublin",
+    "Galway",
+    "Limerick"
+  ],
+  "spark_master": "local[*]",
+  "spark_version": "4.2.0",
+  "spark_shuffle_partitions": 4,
+  "arrow_enabled": false,
+  "timing_note": "Single local run. Spark DataFrame creation and count are measured separately from aggregation. This is not a distributed-cluster benchmark."
+}

@@ -1,0 +1,33 @@
+{
+  "target": "target_temperature_next_hour",
+  "features": [
+    "temperature_2m",
+    "relative_humidity_2m",
+    "precipitation",
+    "wind_speed_10m",
+    "temperature_lag_1",
+    "temperature_lag_3",
+    "temperature_lag_24",
+    "temperature_lag_168",
+    "temperature_rolling_mean_24",
+    "humidity_lag_1",
+    "precipitation_lag_1",
+    "wind_speed_lag_1"
+  ],
+  "test_fraction": 0.2,
+  "random_state": 42,
+  "training_rows": 167804,
+  "testing_rows": 41952,
+  "metrics": [
+    {
+      "model": "Persistence baseline",
+      "MAE": 0.4895547292143402,
+      "RMSE": 0.6687812098408235
+    },
+    {
+      "model": "Linear Regression",
+      "MAE": 0.36938126074852984,
+      "RMSE": 0.5178145845704855
+    }
+  ]
+}

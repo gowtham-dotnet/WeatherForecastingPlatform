@@ -1,0 +1,197 @@
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import json
+import joblib
+
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_absolute_error, mean_squared_error
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+INPUT_PATH = (
+    PROJECT_ROOT
+    / "data"
+    / "processed"
+    / "weather_forecasting_features.parquet"
+)
+
+OUTPUT_DIR = PROJECT_ROOT / "reports"
+OUTPUT_PATH = OUTPUT_DIR / "model_evaluation.csv"
+
+FEATURE_COLUMNS = [
+    "temperature_2m",
+    "relative_humidity_2m",
+    "precipitation",
+    "wind_speed_10m",
+    "temperature_lag_1",
+    "temperature_lag_3",
+    "temperature_lag_24",
+    "temperature_lag_168",
+    "temperature_rolling_mean_24",
+    "humidity_lag_1",
+    "precipitation_lag_1",
+    "wind_speed_lag_1",
+]
+
+TARGET_COLUMN = "target_temperature_next_hour"
+TEST_FRACTION = 0.20
+RANDOM_STATE = 42
+
+
+def chronological_split(df):
+    """Split each city's timeline without random shuffling."""
+
+    train_parts = []
+    test_parts = []
+
+    for city, city_df in df.groupby("location", sort=True):
+        city_df = city_df.sort_values("time").reset_index(drop=True)
+
+        split_index = int(len(city_df) * (1 - TEST_FRACTION))
+
+        train_parts.append(city_df.iloc[:split_index])
+        test_parts.append(city_df.iloc[split_index:])
+
+        print(
+            f"{city}: training={split_index:,}, "
+            f"testing={len(city_df) - split_index:,}"
+        )
+
+    train_df = pd.concat(train_parts, ignore_index=True)
+    test_df = pd.concat(test_parts, ignore_index=True)
+
+    return train_df, test_df
+
+
+def calculate_metrics(y_true, y_pred):
+    return {
+        "MAE": mean_absolute_error(y_true, y_pred),
+        "RMSE": np.sqrt(mean_squared_error(y_true, y_pred)),
+    }
+
+
+def main():
+    if not INPUT_PATH.exists():
+        raise FileNotFoundError(
+            f"Feature dataset not found: {INPUT_PATH}"
+        )
+
+    df = pd.read_parquet(INPUT_PATH)
+    df = df.sort_values(["location", "time"]).reset_index(drop=True)
+
+    required = FEATURE_COLUMNS + [TARGET_COLUMN, "location", "time"]
+
+    if df[required].isna().any().any():
+        raise ValueError(
+            "Missing values found in modelling data."
+        )
+
+    train_df, test_df = chronological_split(df)
+
+    X_train = train_df[FEATURE_COLUMNS]
+    y_train = train_df[TARGET_COLUMN]
+
+    X_test = test_df[FEATURE_COLUMNS]
+    y_test = test_df[TARGET_COLUMN]
+
+    # Baseline: next hour equals the current hour.
+    baseline_predictions = test_df["temperature_2m"].to_numpy()
+
+    results = []
+
+    baseline_metrics = calculate_metrics(
+        y_test,
+        baseline_predictions,
+    )
+
+    results.append({
+        "model": "Persistence baseline",
+        **baseline_metrics,
+    })
+
+    print("\nTraining Linear Regression...")
+
+    linear_model = LinearRegression()
+    linear_model.fit(X_train, y_train)
+
+    linear_predictions = linear_model.predict(X_test)
+
+    results.append({
+        "model": "Linear Regression",
+        **calculate_metrics(y_test, linear_predictions),
+    })
+
+    print("Training Random Forest...")
+
+    random_forest = RandomForestRegressor(
+        n_estimators=100,
+        max_depth=20,
+        min_samples_leaf=2,
+        random_state=RANDOM_STATE,
+        n_jobs=-1,
+    )
+
+    random_forest.fit(X_train, y_train)
+
+    # Save trained models for reuse by the dashboard.
+    model_dir = PROJECT_ROOT / "models" / "trained"
+    model_dir.mkdir(parents=True, exist_ok=True)
+
+    joblib.dump(
+        linear_model,
+        model_dir / "linear_regression.joblib",
+    )
+
+    joblib.dump(
+        random_forest,
+        model_dir / "random_forest.joblib",
+    )
+
+    metadata = {
+        "target": TARGET_COLUMN,
+        "features": FEATURE_COLUMNS,
+        "test_fraction": TEST_FRACTION,
+        "random_state": RANDOM_STATE,
+        "training_rows": len(train_df),
+        "testing_rows": len(test_df),
+        "metrics": results,
+    }
+
+    with open(
+        model_dir / "model_metadata.json",
+        "w",
+        encoding="utf-8",
+    ) as file:
+        json.dump(metadata, file, indent=2)
+
+    print(f"\nSaved trained models to: {model_dir}")
+    
+    forest_predictions = random_forest.predict(X_test)
+
+    results.append({
+        "model": "Random Forest",
+        **calculate_metrics(y_test, forest_predictions),
+    })
+
+    results_df = pd.DataFrame(results)
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    results_df.to_csv(OUTPUT_PATH, index=False)
+
+    print("\n========== MODEL EVALUATION RESULTS ==========")
+    print(results_df.round(4).to_string(index=False))
+
+    print("\nEvaluation period:")
+    print(f"Start: {test_df['time'].min()}")
+    print(f"End:   {test_df['time'].max()}")
+
+    print(f"\nResults saved to: {OUTPUT_PATH}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,7 @@
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 
@@ -33,6 +34,44 @@ WEATHER_COLUMNS = [
     "precipitation",
     "wind_speed_10m",
 ]
+
+# Hour of day and day of year, encoded on a circle so 23:00 is next
+# to 00:00 and 31 December is next to 1 January. They depend only on
+# the timestamp, so they are known in advance and cannot leak.
+CALENDAR_COLUMNS = ["hour_sin", "hour_cos", "doy_sin", "doy_cos"]
+
+# Single definition of the model inputs, shared by training, the
+# evaluation scripts and the live forecast.
+FEATURE_COLUMNS = [
+    "temperature_2m",
+    "relative_humidity_2m",
+    "precipitation",
+    "wind_speed_10m",
+    "temperature_lag_1",
+    "temperature_lag_3",
+    "temperature_lag_24",
+    "temperature_lag_168",
+    "temperature_rolling_mean_24",
+    "humidity_lag_1",
+    "precipitation_lag_1",
+    "wind_speed_lag_1",
+    *CALENDAR_COLUMNS,
+]
+
+TARGET_COLUMN = "target_temperature_next_hour"
+
+
+def add_calendar_features(df, time_column=TIME_COLUMN):
+    """Add cyclic hour-of-day and day-of-year features in place."""
+
+    times = pd.to_datetime(df[time_column])
+    hour = times.dt.hour
+    day_of_year = times.dt.day_of_year
+    df["hour_sin"] = np.sin(2 * np.pi * hour / 24)
+    df["hour_cos"] = np.cos(2 * np.pi * hour / 24)
+    df["doy_sin"] = np.sin(2 * np.pi * day_of_year / 365.25)
+    df["doy_cos"] = np.cos(2 * np.pi * day_of_year / 365.25)
+    return df
 
 
 def build_features(dataframe):
@@ -100,28 +139,15 @@ def build_features(dataframe):
         "wind_speed_10m"
     ].shift(1)
 
+    add_calendar_features(df)
+
     # Predict the next hour's temperature within the same city.
-    df["target_temperature_next_hour"] = grouped[
+    df[TARGET_COLUMN] = grouped[
         "temperature_2m"
     ].shift(-1)
 
-    # These are the features and target required for modelling.
-    feature_columns = [
-        "temperature_2m",
-        "relative_humidity_2m",
-        "precipitation",
-        "wind_speed_10m",
-        "temperature_lag_1",
-        "temperature_lag_3",
-        "temperature_lag_24",
-        "temperature_lag_168",
-        "temperature_rolling_mean_24",
-        "humidity_lag_1",
-        "precipitation_lag_1",
-        "wind_speed_lag_1",
-    ]
-
-    target_column = "target_temperature_next_hour"
+    feature_columns = list(FEATURE_COLUMNS)
+    target_column = TARGET_COLUMN
 
     required_columns = feature_columns + [target_column]
 

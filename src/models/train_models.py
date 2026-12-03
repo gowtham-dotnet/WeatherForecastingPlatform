@@ -1,14 +1,18 @@
-
 from pathlib import Path
+import json
 
+import joblib
 import numpy as np
 import pandas as pd
-import json
-import joblib
 
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.ensemble import (
+    HistGradientBoostingRegressor,
+    RandomForestRegressor,
+)
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error
+
+from src.features.build_features import FEATURE_COLUMNS, TARGET_COLUMN
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -23,24 +27,65 @@ INPUT_PATH = (
 OUTPUT_DIR = PROJECT_ROOT / "reports"
 OUTPUT_PATH = OUTPUT_DIR / "model_evaluation.csv"
 
-FEATURE_COLUMNS = [
-    "temperature_2m",
-    "relative_humidity_2m",
-    "precipitation",
-    "wind_speed_10m",
-    "temperature_lag_1",
-    "temperature_lag_3",
-    "temperature_lag_24",
-    "temperature_lag_168",
-    "temperature_rolling_mean_24",
-    "humidity_lag_1",
-    "precipitation_lag_1",
-    "wind_speed_lag_1",
-]
-
-TARGET_COLUMN = "target_temperature_next_hour"
 TEST_FRACTION = 0.20
 RANDOM_STATE = 42
+
+MODEL_DIR = PROJECT_ROOT / "models" / "trained"
+BEST_PARAMS_PATH = MODEL_DIR / "best_params.json"
+
+# Display name -> saved model file. Shared by the evaluation
+# scripts and the dashboard so every component uses the same models.
+MODEL_FILES = {
+    "Linear Regression": "linear_regression.joblib",
+    "Random Forest": "random_forest.joblib",
+    "Gradient Boosting": "gradient_boosting.joblib",
+}
+
+
+def load_tuned_params():
+    """Settings chosen by tune_models.py, or {} if not tuned yet."""
+
+    if not BEST_PARAMS_PATH.exists():
+        return {}
+    with open(BEST_PARAMS_PATH, "r", encoding="utf-8") as file:
+        return json.load(file).get("params", {})
+
+
+def build_models(use_tuned=True):
+    """
+    Return untrained model instances keyed by display name.
+
+    When use_tuned is True and tune_models.py has been run, the tuned
+    settings replace the defaults below.
+    """
+
+    models = {
+        "Linear Regression": LinearRegression(),
+        "Random Forest": RandomForestRegressor(
+            n_estimators=100,
+            max_depth=20,
+            min_samples_leaf=2,
+            random_state=RANDOM_STATE,
+            n_jobs=-1,
+        ),
+        # Built-in early stopping holds out a random (not
+        # chronological) validation sample, so it is disabled.
+        "Gradient Boosting": HistGradientBoostingRegressor(
+            max_iter=500,
+            learning_rate=0.05,
+            max_leaf_nodes=31,
+            min_samples_leaf=20,
+            early_stopping=False,
+            random_state=RANDOM_STATE,
+        ),
+    }
+
+    if use_tuned:
+        for name, params in load_tuned_params().items():
+            if name in models:
+                models[name].set_params(**params)
+
+    return models
 
 
 def chronological_split(df):
@@ -114,43 +159,21 @@ def main():
         **baseline_metrics,
     })
 
-    print("\nTraining Linear Regression...")
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
-    linear_model = LinearRegression()
-    linear_model.fit(X_train, y_train)
+    for model_name, model in build_models().items():
+        print(f"Training {model_name}...")
 
-    linear_predictions = linear_model.predict(X_test)
+        model.fit(X_train, y_train)
+        predictions = model.predict(X_test)
 
-    results.append({
-        "model": "Linear Regression",
-        **calculate_metrics(y_test, linear_predictions),
-    })
+        results.append({
+            "model": model_name,
+            **calculate_metrics(y_test, predictions),
+        })
 
-    print("Training Random Forest...")
-
-    random_forest = RandomForestRegressor(
-        n_estimators=100,
-        max_depth=20,
-        min_samples_leaf=2,
-        random_state=RANDOM_STATE,
-        n_jobs=-1,
-    )
-
-    random_forest.fit(X_train, y_train)
-
-    # Save trained models for reuse by the dashboard.
-    model_dir = PROJECT_ROOT / "models" / "trained"
-    model_dir.mkdir(parents=True, exist_ok=True)
-
-    joblib.dump(
-        linear_model,
-        model_dir / "linear_regression.joblib",
-    )
-
-    joblib.dump(
-        random_forest,
-        model_dir / "random_forest.joblib",
-    )
+        # Save trained models for reuse by the dashboard.
+        joblib.dump(model, MODEL_DIR / MODEL_FILES[model_name])
 
     metadata = {
         "target": TARGET_COLUMN,
@@ -159,24 +182,27 @@ def main():
         "random_state": RANDOM_STATE,
         "training_rows": len(train_df),
         "testing_rows": len(test_df),
+        "training_period": [
+            str(train_df["time"].min()),
+            str(train_df["time"].max()),
+        ],
+        "testing_period": [
+            str(test_df["time"].min()),
+            str(test_df["time"].max()),
+        ],
+        "model_files": MODEL_FILES,
+        "tuned_params": load_tuned_params(),
         "metrics": results,
     }
 
     with open(
-        model_dir / "model_metadata.json",
+        MODEL_DIR / "model_metadata.json",
         "w",
         encoding="utf-8",
     ) as file:
         json.dump(metadata, file, indent=2)
-
-    print(f"\nSaved trained models to: {model_dir}")
     
-    forest_predictions = random_forest.predict(X_test)
-
-    results.append({
-        "model": "Random Forest",
-        **calculate_metrics(y_test, forest_predictions),
-    })
+    print(f"\nSaved trained models to: {MODEL_DIR}")
 
     results_df = pd.DataFrame(results)
 

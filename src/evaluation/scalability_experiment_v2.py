@@ -276,7 +276,7 @@ def main():
 
         metadata = {
             "experiment": "Weather scalability experiment V2",
-            "source_dataset": str(DATA_PATH),
+            "source_dataset": DATA_PATH.relative_to(ROOT).as_posix(),
             "source_records": base_count,
             "source_cities": sorted(
                 base_df["location"].dropna().unique().tolist()
@@ -290,7 +290,7 @@ def main():
                 "observations or new meteorological measurements."
             ),
             "python_version": platform.python_version(),
-            "python_executable": python_executable,
+            "python_executable": Path(python_executable).relative_to(ROOT).as_posix() if Path(python_executable).is_relative_to(ROOT) else Path(python_executable).name,
             "platform": platform.platform(),
             "spark_version": spark.version,
             "spark_master": "local[*]",
@@ -308,7 +308,7 @@ def main():
                 "Results depend on this computer and software environment.",
                 "No memory measurement is collected by this script.",
             ],
-            "results_file": str(RESULTS_PATH),
+            "results_file": RESULTS_PATH.relative_to(ROOT).as_posix(),
             "results_correctness_verified": True,
         }
 

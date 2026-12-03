@@ -12,12 +12,44 @@
     "temperature_rolling_mean_24",
     "humidity_lag_1",
     "precipitation_lag_1",
-    "wind_speed_lag_1"
+    "wind_speed_lag_1",
+    "hour_sin",
+    "hour_cos",
+    "doy_sin",
+    "doy_cos"
   ],
   "test_fraction": 0.2,
   "random_state": 42,
   "training_rows": 167804,
   "testing_rows": 41952,
+  "training_period": [
+    "2019-01-08 00:00:00",
+    "2023-10-21 22:00:00"
+  ],
+  "testing_period": [
+    "2023-10-21 23:00:00",
+    "2024-12-31 22:00:00"
+  ],
+  "model_files": {
+    "Linear Regression": "linear_regression.joblib",
+    "Random Forest": "random_forest.joblib",
+    "Gradient Boosting": "gradient_boosting.joblib"
+  },
+  "tuned_params": {
+    "Random Forest": {
+      "n_estimators": 300,
+      "min_samples_leaf": 5,
+      "max_features": 0.5,
+      "max_depth": 15
+    },
+    "Gradient Boosting": {
+      "min_samples_leaf": 100,
+      "max_leaf_nodes": 63,
+      "max_iter": 800,
+      "learning_rate": 0.05,
+      "l2_regularization": 1.0
+    }
+  },
   "metrics": [
     {
       "model": "Persistence baseline",
@@ -26,8 +58,18 @@
     },
     {
       "model": "Linear Regression",
-      "MAE": 0.36938126074852984,
-      "RMSE": 0.5178145845704855
+      "MAE": 0.3602416193627383,
+      "RMSE": 0.5009414036645357
+    },
+    {
+      "model": "Random Forest",
+      "MAE": 0.3266934436665994,
+      "RMSE": 0.4620975046285069
+    },
+    {
+      "model": "Gradient Boosting",
+      "MAE": 0.32342705403261235,
+      "RMSE": 0.45648298196277387
     }
   ]
 }

@@ -1,13 +1,12 @@
-
 from pathlib import Path
 
 import joblib
 import pandas as pd
 
+from src.models.train_models import FEATURE_COLUMNS, MODEL_DIR, MODEL_FILES
+
 
 ROOT = Path(__file__).resolve().parents[2]
-
-MODEL_DIR = ROOT / "models" / "trained"
 
 DATA_PATH = (
     ROOT
@@ -16,59 +15,40 @@ DATA_PATH = (
     / "weather_forecasting_features.parquet"
 )
 
-FEATURES = [
-    "temperature_2m",
-    "relative_humidity_2m",
-    "precipitation",
-    "wind_speed_10m",
-    "temperature_lag_1",
-    "temperature_lag_3",
-    "temperature_lag_24",
-    "temperature_lag_168",
-    "temperature_rolling_mean_24",
-    "humidity_lag_1",
-    "precipitation_lag_1",
-    "wind_speed_lag_1",
-]
+SAMPLE_ROWS = 5
 
 
 def main():
-    linear_path = MODEL_DIR / "linear_regression.joblib"
-    forest_path = MODEL_DIR / "random_forest.joblib"
+    model_paths = {
+        name: MODEL_DIR / file_name
+        for name, file_name in MODEL_FILES.items()
+    }
 
-    for path in [linear_path, forest_path, DATA_PATH]:
+    for path in [*model_paths.values(), DATA_PATH]:
         if not path.exists():
             raise FileNotFoundError(f"Required file missing: {path}")
 
-    print("Loading saved models...")
-    linear_model = joblib.load(linear_path)
-    forest_model = joblib.load(forest_path)
-
-    df = pd.read_parquet(DATA_PATH)
-    sample = df[FEATURES].head(5)
-
-    linear_predictions = linear_model.predict(sample)
-    forest_predictions = forest_model.predict(sample)
+    sample = pd.read_parquet(DATA_PATH)[FEATURE_COLUMNS].head(SAMPLE_ROWS)
 
     print("\n========== SAVED MODEL TEST ==========")
     print("Sample rows:", len(sample))
 
-    print("\nLinear Regression predictions:")
-    print(linear_predictions)
+    for name, path in model_paths.items():
+        predictions = joblib.load(path).predict(sample)
 
-    print("\nRandom Forest predictions:")
-    print(forest_predictions)
+        print(f"\n{name} predictions:")
+        print(predictions)
 
-    if len(linear_predictions) != 5 or len(forest_predictions) != 5:
-        raise RuntimeError("Unexpected prediction count.")
+        if len(predictions) != SAMPLE_ROWS:
+            raise RuntimeError(f"{name}: unexpected prediction count.")
 
-    if not pd.Series(linear_predictions).notna().all():
-        raise RuntimeError("Linear Regression produced invalid predictions.")
+        if not pd.Series(predictions).notna().all():
+            raise RuntimeError(f"{name} produced invalid predictions.")
 
-    if not pd.Series(forest_predictions).notna().all():
-        raise RuntimeError("Random Forest produced invalid predictions.")
-
-    print("\nPASS: Both saved models loaded and generated five predictions.")
+    print(
+        f"\nPASS: All {len(model_paths)} saved models loaded and "
+        f"generated {SAMPLE_ROWS} predictions."
+    )
 
 
 if __name__ == "__main__":

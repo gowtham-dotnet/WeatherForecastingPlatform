@@ -14,14 +14,14 @@
   "warmup_runs": 1,
   "workloads": {
     "aggregation": "Group by station; count, mean temperature, humidity and wind speed, total precipitation.",
-    "feature engineering": "Hourly-continuity check, temperature lags 1/3/24/168, 24-hour rolling mean of previous hours, lagged humidity/precipitation/wind, next-hour target, drop incomplete rows, write Parquet."
+    "feature engineering": "Hourly-continuity check, temperature lags 1/3/24/168, 24-hour rolling mean of previous hours, lagged humidity/precipitation/wind, cyclic calendar features, next-hour target, drop incomplete rows, write Parquet."
   },
   "modes": {
     "end-to-end": "Read Parquet from disk through to result.",
     "in-memory": "Pandas: groupby on a loaded DataFrame. Spark: aggregation on a cached DataFrame."
   },
   "scaled_data_method": "Historical rows repeated; each copy is a separate station label so time-series features stay valid. Copies are benchmark workload, not new observations.",
-  "memory_method": "Pandas: peak RSS of a fresh process per run. Spark: sampled peak RSS of the Python driver plus JVM (includes JVM heap reserved earlier in the session).",
+  "memory_method": "Pandas: peak RSS (Windows: peak working set) of a fresh process per run. Spark: sampled peak RSS of the Python driver plus JVM (includes JVM heap reserved earlier in the session).",
   "correctness": "Aggregations compared per station; feature outputs compared by row count and column sums at every scale.",
   "python_version": "3.13.7",
   "pandas_version": "3.1.2",

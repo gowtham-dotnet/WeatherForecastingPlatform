@@ -54,6 +54,7 @@ PATHS = {
     "tuning": REPORTS / "tuning_results.csv",
     "scalability": REPORTS / "scalability_results_v3.csv",
     "scalability_meta": REPORTS / "scalability_metadata_v3.json",
+    "scalability_v2": REPORTS / "scalability_results_v2.csv",
     "live_eval": REPORTS / "live_forecast_evaluation.csv",
     "eda_summary": REPORTS / "eda_city_summary.csv",
 }
@@ -342,7 +343,7 @@ st.write("")
 (tab_live, tab_climate, tab_models, tab_accuracy,
  tab_bigdata, tab_about) = st.tabs([
     "🌤️ Live forecast", "🗺️ Climate explorer", "🧠 Model performance",
-    "🎯 Live accuracy", "⚡ Big data", "ℹ️ About",
+    "🎯 Live accuracy", "⚡ Pandas vs Spark", "ℹ️ About",
 ])
 
 
@@ -894,73 +895,275 @@ with tab_accuracy:
 
 
 # ============================================================
-# Tab 5: Big data
+# Tab 5: Pandas vs Spark
 # ============================================================
+
+ENGINE_SYMBOLS = {"Pandas": "circle", "PySpark": "square"}
+ENGINE_LABELS = {"Pandas": "Pandas", "PySpark": "Spark"}
+
+
+def engine_pivot(results, workload, value="median_seconds",
+                 mode="end-to-end"):
+    """Rows: records; columns: Pandas, PySpark."""
+
+    rows = results[(results["workload"] == workload)
+                   & (results["mode"] == mode)]
+    return rows.pivot(index="records", columns="engine",
+                      values=value).sort_index()
+
+
+def spark_wins_from(pivot):
+    """Smallest size from which Spark is lower at every larger size."""
+
+    lower = (pivot["PySpark"] < pivot["Pandas"]).tolist()
+    for i, records in enumerate(pivot.index):
+        if all(lower[i:]):
+            return records
+    return None
+
+
+def rows_label(records):
+    if records >= 1e6:
+        return f"{records / 1e6:.1f}M".replace(".0M", "M")
+    return f"{records / 1e3:.0f}k"
+
+
+def seconds_label(value):
+    return f"{value:.2f} s" if value < 10 else f"{value:.1f} s"
+
+
+LOG_TICKS = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50]
+
+
+def engine_chart(pivot, title, y_title, unit_format, height=360):
+    figure = go.Figure()
+    for engine in ["Pandas", "PySpark"]:
+        figure.add_trace(go.Scatter(
+            x=pivot.index, y=pivot[engine], name=ENGINE_LABELS[engine],
+            mode="lines+markers",
+            line=dict(color=COLORS[engine], width=2.5),
+            marker=dict(size=9, symbol=ENGINE_SYMBOLS[engine]),
+            customdata=[unit_format(v) for v in pivot[engine]],
+            hovertemplate=(f"{ENGINE_LABELS[engine]}: %{{customdata}}"
+                           "<extra></extra>"),
+        ))
+    figure.update_xaxes(type="log", title="Records", **RECORD_TICKS)
+    low, high = pivot.min().min(), pivot.max().max()
+    ticks = [t for t in LOG_TICKS if low / 1.5 <= t <= high * 1.5]
+    figure.update_yaxes(type="log", title=y_title, tickvals=ticks,
+                        ticktext=[f"{t:g}" for t in ticks])
+    figure.update_layout(title=title, hovermode="x unified")
+    chart(figure, height=height)
+
 
 with tab_bigdata:
     if scalability is None:
         st.info("Run `python -m src.evaluation.scalability_experiment_v3`.")
     else:
-        note("Pandas and Apache Spark (local mode, all cores) read the same "
-             "Parquet files. Larger sizes repeat the historical rows as "
-             "separate virtual stations; outputs of both engines were "
-             "cross-checked at every size.")
         ok = scalability[scalability["status"] == "ok"]
-        workload = st.radio("Workload", sorted(ok["workload"].unique()),
-                            horizontal=True)
-        rows = ok[(ok["workload"] == workload) & (ok["mode"] == "end-to-end")]
+        summary = engine_pivot(ok, "aggregation")
+        features = engine_pivot(ok, "feature engineering")
+        memory = engine_pivot(ok, "feature engineering", "peak_memory_mb") / 1024
+        top = summary.index.max()
 
-        left, right = st.columns(2)
-        with left:
-            figure = px.line(
-                rows, x="records", y="median_seconds", color="engine",
-                markers=True, log_x=True, log_y=True,
-                color_discrete_map=COLORS,
-                labels={"records": "Records", "median_seconds": "Seconds",
-                        "engine": ""},
-                title="End-to-end run time (median of 3)",
-            )
-            figure.update_traces(marker_size=9, line_width=2.5)
-            figure.update_layout(hovermode="x unified")
-            figure.update_xaxes(**RECORD_TICKS)
-            figure.update_yaxes(**SECOND_TICKS)
-            chart(figure, height=400)
-        with right:
-            pivot = rows.pivot(index="records", columns="engine",
-                               values="median_seconds").reset_index()
-            pivot["speedup"] = pivot["Pandas"] / pivot["PySpark"]
-            figure = go.Figure(go.Scatter(
-                x=pivot["records"], y=pivot["speedup"], mode="lines+markers",
-                line=dict(color=COLORS["PySpark"], width=2.5),
-                marker=dict(size=9),
-                hovertemplate="%{x:,} rows: %{y:.2f}×<extra></extra>",
-                name="Spark speed-up",
-            ))
-            figure.add_hline(y=1, line_dash="dash", line_color=MUTED,
-                             annotation_text="equal speed",
-                             annotation_font_color=MUTED)
-            figure.update_xaxes(type="log", title="Records", **RECORD_TICKS)
-            figure.update_yaxes(title="Pandas time ÷ Spark time")
-            figure.update_layout(title="Where Spark overtakes Pandas")
-            chart(figure, height=400)
+        summary_speedup = summary.loc[top, "Pandas"] / summary.loc[top, "PySpark"]
+        feature_ratio = features.loc[top, "Pandas"] / features.loc[top, "PySpark"]
+        memory_saving = 1 - memory.loc[top, "PySpark"] / memory.loc[top, "Pandas"]
+        summary_from = spark_wins_from(summary)
+        memory_from = spark_wins_from(memory)
+        features_from = spark_wins_from(features)
 
-        figure = px.line(
-            rows, x="records", y="peak_memory_mb", color="engine",
-            markers=True, log_x=True, color_discrete_map=COLORS,
-            labels={"records": "Records", "peak_memory_mb": "Peak memory (MB)",
-                    "engine": ""},
-            title="Peak memory",
+        if abs(feature_ratio - 1) < 0.05:
+            feature_value, feature_word = "Tie", "about the same speed"
+        elif feature_ratio > 1:
+            feature_value, feature_word = f"{feature_ratio:.1f}×", "Spark faster"
+        else:
+            feature_value, feature_word = (f"{1 / feature_ratio:.1f}×",
+                                           "Pandas faster")
+
+        st.markdown("### Spark only pays off once the data outgrows one "
+                    "machine's memory")
+        note(
+            "Same weather workload, both engines reading the same Parquet "
+            f"files, from {rows_label(summary.index.min())} to "
+            f"{rows_label(top)} rows. For this project's real data "
+            f"({summary.index.min():,} records) Pandas is the right tool; "
+            "as the data grows, Spark becomes faster for simple summaries "
+            "and uses less memory for the full forecasting pipeline."
         )
-        figure.update_traces(marker_size=9, line_width=2.5)
-        figure.update_layout(hovermode="x unified")
-        figure.update_xaxes(**RECORD_TICKS)
-        chart(figure, height=360)
 
-        with st.expander("All measurements"):
-            st.dataframe(scalability, hide_index=True, width="stretch")
+        k1, k2, k3, k4 = st.columns(4)
+        kpi(k1, f"Grouped summary at {rows_label(top)}",
+            f"{summary_speedup:.1f}×",
+            f"Spark faster · {seconds_label(summary.loc[top, 'PySpark'])} "
+            f"vs {seconds_label(summary.loc[top, 'Pandas'])}", "good")
+        kpi(k2, "Spark faster from",
+            rows_label(summary_from) + " rows" if summary_from else "never",
+            "grouped summary, every larger size")
+        kpi(k3, f"Feature pipeline at {rows_label(top)}", feature_value,
+            f"{feature_word} · Pandas "
+            f"{seconds_label(features.loc[top, 'Pandas'])}, Spark "
+            f"{seconds_label(features.loc[top, 'PySpark'])}")
+        kpi(k4, f"Peak memory at {rows_label(top)}",
+            f"{memory_saving:.0%} less",
+            f"Spark {memory.loc[top, 'PySpark']:.1f} GB vs Pandas "
+            f"{memory.loc[top, 'Pandas']:.1f} GB"
+            + (f" · lower from {rows_label(memory_from)}" if memory_from
+               else ""), "good")
+        st.write("")
+
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            engine_chart(summary, "Grouped summary: time",
+                         "Seconds (read → result)", seconds_label)
+        with c2:
+            engine_chart(features, "Full feature pipeline: time",
+                         "Seconds (read → written file)", seconds_label)
+        with c3:
+            engine_chart(memory, "Feature pipeline: peak memory",
+                         "Gigabytes", lambda v: f"{v:.2f} GB")
+        note("Both axes are logarithmic. Each point is the median of "
+             "3 timed runs after a warm-up. Hover for exact values.")
+
+        left, right = st.columns([3, 2])
+        with left:
+            figure = go.Figure()
+            for name, pivot, dash in [("Grouped summary", summary, "solid"),
+                                      ("Feature pipeline", features, "dash")]:
+                ratio = pivot["Pandas"] / pivot["PySpark"]
+                figure.add_trace(go.Scatter(
+                    x=ratio.index, y=ratio, name=name, mode="lines+markers",
+                    line=dict(color=COLORS["PySpark"], width=2.5, dash=dash),
+                    marker=dict(size=8, symbol="square"),
+                    hovertemplate=f"{name}: %{{y:.2f}}×<extra></extra>",
+                ))
+            figure.add_hline(y=1, line_dash="dot", line_color=MUTED)
+            figure.update_xaxes(type="log", title="Records", **RECORD_TICKS)
+            figure.update_yaxes(type="log", title="Pandas time ÷ Spark time",
+                                tickvals=[0.25, 0.5, 1, 2],
+                                ticktext=["0.25×", "0.5×", "1×", "2×"])
+            figure.update_layout(
+                title="Spark speed-up (above 1× = Spark faster)",
+                hovermode="x unified")
+            chart(figure, height=380)
+        with right:
+            st.markdown("##### What this means")
+            st.markdown(
+                f"- **Small data: Pandas wins.** At {rows_label(summary.index.min())} "
+                f"rows Spark is {summary.loc[summary.index.min(), 'PySpark'] / summary.loc[summary.index.min(), 'Pandas']:.0f}× "
+                "slower on the summary: it pays a fixed cost to plan and "
+                "coordinate every job.\n"
+                f"- **Simple summaries:** Spark is faster from "
+                f"{rows_label(summary_from) if summary_from else 'no tested size'} "
+                f"rows, {summary_speedup:.1f}× faster at {rows_label(top)}.\n"
+                "- **Full feature pipeline:** heavier for Spark, because lags "
+                "and rolling windows need sorting within each station. "
+                + (f"Spark leads from {rows_label(features_from)} rows."
+                   if features_from else
+                   f"The two are {feature_word} at {rows_label(top)}.")
+                + "\n"
+                f"- **Memory decides it on one machine.** For "
+                f"{top / summary.index.min():.0f}× more data, Pandas memory "
+                f"grew {memory.loc[top, 'Pandas'] / memory.iloc[0]['Pandas']:.0f}× "
+                f"and Spark's {memory.loc[top, 'PySpark'] / memory.iloc[0]['PySpark']:.1f}×. "
+                "Spark can process in partitions and spill to disk, and "
+                "move to a cluster; Pandas cannot.\n\n"
+                "**Conclusion:** use Pandas while the data fits comfortably "
+                "in one machine's memory, and Spark beyond that."
+            )
+
+        st.markdown("##### Results at every size")
+        table = pd.DataFrame({
+            "Rows": summary.index,
+            "Summary · Pandas": summary["Pandas"].values,
+            "Summary · Spark": summary["PySpark"].values,
+            "Summary ×": (summary["Pandas"] / summary["PySpark"]).values,
+            "Features · Pandas": features["Pandas"].values,
+            "Features · Spark": features["PySpark"].values,
+            "Features ×": (features["Pandas"] / features["PySpark"]).values,
+            "Memory · Pandas": memory["Pandas"].values,
+            "Memory · Spark": memory["PySpark"].values,
+        })
+        number = st.column_config.NumberColumn
+        st.dataframe(
+            table, hide_index=True, width="stretch",
+            column_config={
+                "Rows": number(format="%,d"),
+                **{c: number(format="%.2f s")
+                   for c in table.columns
+                   if c.startswith(("Summary ·", "Features ·"))},
+                **{c: number(format="%.2f×")
+                   for c in table.columns if c.endswith("×")},
+                **{c: number(format="%.1f GB")
+                   for c in table.columns if c.startswith("Memory")},
+            },
+        )
+        note("Times are medians of 3 runs, end to end (read the Parquet file "
+             "→ result). Speed-up = Pandas time ÷ Spark time, so above 1 "
+             "means Spark is faster. Memory is the peak during the feature "
+             "pipeline; Spark's includes its Java runtime.")
+
+        st.markdown("##### Why the first experiment (v2) made Spark look slow")
+        v2 = read_csv(PATHS["scalability_v2"])
+        left, right = st.columns([3, 2])
+        with left:
+            st.markdown(
+                "The preliminary run timed one grouped summary from 210k to "
+                "2.1M rows. Spark took about **20 seconds at every size**, "
+                "against a fraction of a second for Pandas. That came mostly "
+                "from how the test was set up, not from Spark itself:\n"
+                "- Spark's table was converted from a Pandas table with Arrow "
+                "(fast data transfer) switched off and was not cached, so "
+                "each timed run spent most of its time moving rows from "
+                "Python into Spark.\n"
+                "- Only one light task and at most 2.1M rows were tested; "
+                "memory was not measured.\n\n"
+                f"In the final run (v3) both engines read the same file, and "
+                f"Spark summarises the same {summary.index.min():,} rows in "
+                f"**{seconds_label(summary.iloc[0]['PySpark'])}** including "
+                "the read. v2 ran on a different computer (Windows laptop, "
+                "PySpark 4.2.0), so compare the size of the gap, not exact "
+                "times."
+            )
+        with right:
+            if v2 is not None:
+                v2_table = v2.pivot(index="records", columns="engine",
+                                    values="aggregation_median_seconds")
+                creation = v2[v2["engine"] == "PySpark"].set_index(
+                    "records")["dataframe_creation_seconds"]
+                st.dataframe(
+                    pd.DataFrame({
+                        "Records": v2_table.index,
+                        "Pandas (s)": v2_table["Pandas"].values,
+                        "Spark (s)": v2_table["PySpark"].values,
+                        "Spark table creation (s)": creation.values,
+                    }),
+                    hide_index=True, width="stretch",
+                    column_config={
+                        "Records": st.column_config.NumberColumn(format="%,d"),
+                        "Pandas (s)": st.column_config.NumberColumn(format="%.3f"),
+                        "Spark (s)": st.column_config.NumberColumn(format="%.2f"),
+                        "Spark table creation (s)":
+                            st.column_config.NumberColumn(format="%.1f"),
+                    },
+                )
+                note("v2: summary step only, median of 3 runs; creating the "
+                     "Spark table was timed separately.")
+
+        st.markdown("##### Limitations")
+        st.markdown(
+            "- Spark ran in local mode on one computer, not a multi-machine "
+            "cluster, so its main advantage was not tested.\n"
+            "- Larger inputs repeat the real weather rows (each copy acts as "
+            "a separate station): extra workload, not new weather "
+            "information.\n"
+            "- Times depend on this machine and these software versions; "
+            "Spark's memory is sampled and includes its Java runtime."
+        )
+
         meta = read_json(PATHS["scalability_meta"])
-        if meta:
-            with st.expander("Experiment set-up and limitations"):
+        with st.expander("All measurements and experiment set-up"):
+            if meta:
                 st.write(f"**Spark** {meta['spark_version']} "
                          f"({meta['spark_master']}, driver memory "
                          f"{meta['spark_driver_memory']}) · **Python** "
@@ -969,8 +1172,8 @@ with tab_bigdata:
                 for name, text in meta["workloads"].items():
                     st.write(f"**{name.capitalize()}:** {text}")
                 st.write(meta["memory_method"])
-                for limitation in meta["limitations"]:
-                    st.write(f"- {limitation}")
+                st.write(meta["correctness"])
+            st.dataframe(scalability, hide_index=True, width="stretch")
 
 
 # ============================================================

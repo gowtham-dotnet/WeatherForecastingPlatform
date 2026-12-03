@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pandas vs Spark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a research note for a supervisor, finding first, every number sourced
+   IDEA an atlas plate: three measurements drawn on one shared size axis
+   PICTURE three small-multiple log charts (aggregation time, feature time, memory), Pandas vs Spark
+   COLOUR deep sea #0a2540 ground, white ink, Pandas blue #38a3f0, Spark pink #e9497b (validated)
+   TYPE Hanken Grotesk 300 large titles + Hanken Grotesk text
+   LAYOUT title and key figures across the top, three charts in a row beneath; stacked on phones */
+:root{color-scheme:dark;--bg:#0a2540;--bg2:#0d2c4c;--ink:#f3f7fb;--soft:#b8c7d9;--rule:#2a4a6e;--pd:#38a3f0;--sp:#e9497b}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1240px;margin:0 auto}
+.alt{background:var(--bg2)}
+h1{font-weight:300;font-size:clamp(32px,4.6vw,50px);line-height:1.06;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
+h2{font-weight:600;font-size:clamp(22px,2.4vw,28px);line-height:1.15;letter-spacing:-.01em;margin:0 0 14px;text-wrap:balance}
+h3{font-size:17px;margin:0 0 6px;font-weight:700}
+p{margin:0 0 12px;max-width:68ch}
+.lead{font-size:18px;color:var(--soft);max-width:62ch}
+.top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px 56px;align-items:end}
+.top .figs{grid-template-columns:minmax(0,1fr);margin:0}
+@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}.top .figs{grid-template-columns:repeat(auto-fit,minmax(13em,1fr));margin-top:18px}}
+.lead b{color:var(--ink);font-weight:600}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:12px 28px;margin:24px 0 8px}
+.k{border-top:1px solid var(--rule);padding-top:10px}
+.k .n{font-size:clamp(30px,3.6vw,40px);font-weight:300;line-height:1.1;white-space:nowrap}
+.k .t{color:var(--soft);font-size:15px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin:22px 0 4px;color:var(--soft);font-size:15px}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.sw{width:22px;height:3px;border-radius:2px;display:inline-block;position:relative}
+.charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:8px}
+.ch h3{font-weight:600;font-size:16px;margin:0 0 2px}
+.ch .s{color:var(--soft);font-size:14px;margin:0 0 6px}
+.fig{position:relative;min-height:280px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px "Hanken Grotesk",system-ui,sans-serif;fill:var(--soft);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+svg .lab{font-weight:700;font-size:13.5px}
+.src{color:var(--soft);font-size:13.5px;margin-top:10px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 40px}
+.card{border-top:3px solid var(--c);padding-top:12px}
+.card ul{margin:6px 0 0;padding-left:20px}
+.q{font-size:clamp(19px,2vw,23px);font-weight:300;line-height:1.35;border-left:3px solid var(--ink);padding:4px 0 4px 18px;margin:26px 0 6px;max-width:52ch}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:6px 0 4px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--soft);font-size:14px}
+td.r,th.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.win{color:var(--ink);font-weight:700}
+.note{color:var(--soft);font-size:14px}
+ol,ul{padding-left:22px;max-width:70ch}
+li{margin-bottom:6px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:24px 48px;align-items:start}
+@media(max-width:900px){.charts{grid-template-columns:minmax(0,1fr)}.fig{min-height:240px}.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.two{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:7px 5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--soft);flex:none}}
+</style>
+</head>
+<body>
+
+<section class="band">
+<div class="in">
+<div class="top"><div><h1>Spark only pays off once the data outgrows one computer's memory</h1>
+<p class="lead">For this project's real dataset (210,432 hourly records) <b>Pandas is the right tool</b>. As the same weather workload grows towards 21 million rows, <b>Spark becomes faster for simple summaries and uses less memory</b> for the full forecasting pipeline.</p></div>
+
+<div class="figs">
+  <div class="k"><div class="n">2.1× faster</div><div class="t">Spark, grouped summary at 21M rows (0.69 s vs 1.43 s)</div></div>
+  <div class="k"><div class="n">Tie</div><div class="t">Full feature pipeline at 21M rows (24.8 s vs 24.5 s)</div></div>
+  <div class="k"><div class="n">29% less</div><div class="t">Spark peak memory, feature pipeline at 21M (6.9 GB vs 9.7 GB)</div></div>
+</div></div>
+
+<div class="legend" aria-hidden="true">
+  <span><svg width="26" height="12"><line x1="1" y1="6" x2="25" y2="6" stroke="#38a3f0" stroke-width="2.5"/><circle cx="13" cy="6" r="4" fill="#38a3f0"/></svg>Pandas (one process)</span>
+  <span><svg width="26" height="12"><line x1="1" y1="6" x2="25" y2="6" stroke="#e9497b" stroke-width="2.5"/><rect x="9" y="2" width="8" height="8" fill="#e9497b"/></svg>Apache Spark (local mode, 10 cores)</span>
+</div>
+<div class="charts">
+  <div class="ch"><h3>Grouped summary</h3><p class="s">Seconds, read to result. Spark ahead from 2M rows.</p><div class="fig"><svg id="c0" role="img" aria-label="Aggregation time by data size"></svg></div></div>
+  <div class="ch"><h3>Full feature pipeline</h3><p class="s">Seconds, read to written file. Gap closes to a tie.</p><div class="fig"><svg id="c1" role="img" aria-label="Feature engineering time by data size"></svg></div></div>
+  <div class="ch"><h3>Peak memory, feature pipeline</h3><p class="s">Gigabytes. Spark lower from 5M rows.</p><div class="fig"><svg id="c2" role="img" aria-label="Peak memory by data size"></svg></div></div>
+</div>
+<p class="src">Both axes use log scales. Median of 3 timed runs after a warm-up. Source: <code>reports/scalability_results_v3.csv</code>, run 3 Dec 2026.</p>
+</div>
+</section>
+
+<section class="band alt">
+<div class="in">
+<h2>Why compare them: the project title promises a scalable framework</h2>
+<div class="two">
+  <div class="card" style="--c:var(--pd)"><h3>Pandas</h3>
+    <p>A Python library for analysing tables on a single machine.</p>
+    <ul><li>Simple to use and very fast on small and medium data</li><li>Holds the whole table in memory at once</li><li>Limited by one machine's RAM and a single process</li></ul></div>
+  <div class="card" style="--c:var(--sp)"><h3>Apache Spark</h3>
+    <p>A distributed data-processing framework.</p>
+    <ul><li>Splits work into tasks across cores, or across a cluster of machines</li><li>Can process data larger than memory by working in partitions and spilling to disk</li><li>Has a start-up and coordination cost for every job</li></ul></div>
+</div>
+<p class="q">The aim is not to prove Spark is always faster. It is to find at what data volume, if any, Spark becomes faster or more practical than Pandas for this weather-processing workload.</p>
+</div>
+</section>
+
+<section class="band">
+<div class="in grid2">
+<div>
+<h2>The first experiment made Spark look slow for the wrong reasons</h2>
+<p>A preliminary run (v2) timed one grouped summary at four sizes. Spark took about 20 seconds at every size, against a fraction of a second for Pandas.</p>
+<p>Most of those 20 seconds came from how the test was set up, not from Spark's processing:</p>
+<ul>
+<li>The Spark table was built from a Pandas table with Arrow (Spark's fast data-transfer format) switched off, and it was not cached. Each timed run spent most of its time moving the rows from Python into Spark.</li>
+<li>Only one light task was tested, and only up to 2.1M rows, before Spark's strengths could appear.</li>
+<li>Memory was not measured.</li>
+</ul>
+<p>In the final experiment Spark summarises the same 210k rows in 0.24 seconds, including reading the file. A gap of about 80× is far too large to come from the different computer alone.</p>
+</div>
+<div>
+<h3>Preliminary experiment (v2)</h3>
+<div class="scroll"><table>
+<thead><tr><th>Scale</th><th class="r">Records</th><th class="r">Pandas</th><th class="r">Spark</th></tr></thead>
+<tbody>
+<tr><td>1×</td><td class="r">210,432</td><td class="r">0.021 s</td><td class="r">20.43 s</td></tr>
+<tr><td>2×</td><td class="r">420,864</td><td class="r">0.032 s</td><td class="r">19.96 s</td></tr>
+<tr><td>5×</td><td class="r">1,052,160</td><td class="r">0.069 s</td><td class="r">20.50 s</td></tr>
+<tr><td>10×</td><td class="r">2,104,320</td><td class="r">0.125 s</td><td class="r">20.49 s</td></tr>
+</tbody></table></div>
+<p class="note">Median of 3 runs after a warm-up, timing the summary only. Creating the Spark table took a further 31–74 s, recorded separately. Windows 11 laptop, PySpark 4.2.0. Source: <code>reports/scalability_results_v2.csv</code>.</p>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="in">
+<h2>The final experiment (v3) tests both tools the same way</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th></th><th>Preliminary (v2)</th><th>Final (v3)</th></tr></thead>
+<tbody>
+<tr><td data-l="">Input</td><td data-l="v2">Spark table converted from Pandas, Arrow off</td><td data-l="v3">Both engines read the same Parquet file from disk</td></tr>
+<tr><td data-l="">What is timed</td><td data-l="v2">The summary step only</td><td data-l="v3">End to end: read, process, write the result</td></tr>
+<tr><td data-l="">Tasks</td><td data-l="v2">One grouped summary</td><td data-l="v3">Grouped summary, and the full forecasting feature pipeline (lags, 24-hour rolling mean, calendar features, target), which Spark builds with window functions</td></tr>
+<tr><td data-l="">Sizes</td><td data-l="v2">210k to 2.1M rows (1–10×)</td><td data-l="v3">210k to 21M rows (1–100×)</td></tr>
+<tr><td data-l="">Memory</td><td data-l="v2">Not measured</td><td data-l="v3">Peak memory for both engines</td></tr>
+<tr><td data-l="">Correctness</td><td data-l="v2">Summary values compared</td><td data-l="v3">Outputs cross-checked at every size (per-station values, row counts, column sums)</td></tr>
+<tr><td data-l="">Machine</td><td data-l="v2">Windows 11 laptop, PySpark 4.2.0</td><td data-l="v3">10-core Apple Silicon Mac, 16 GB RAM, PySpark 4.3.0, local[*]</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>Results at every size</h2>
+<div class="scroll"><table>
+<thead><tr><th class="r">Records</th><th class="r">Summary: Pandas</th><th class="r">Summary: Spark</th><th class="r">Features: Pandas</th><th class="r">Features: Spark</th><th class="r">Memory: Pandas</th><th class="r">Memory: Spark</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+<p class="note">Seconds are medians of 3 runs, read to result. Memory is the peak during the feature pipeline; Spark's includes its Java runtime. The faster or smaller value is in bold.</p>
+</div>
+</section>
+
+<section class="band alt">
+<div class="in grid2">
+<div>
+<h2>What this means</h2>
+<ul>
+<li><b>Small data: Pandas wins.</b> Spark pays a fixed cost to plan and coordinate every job, which outweighs the work itself.</li>
+<li><b>Simple summaries: Spark wins from about 2 million rows</b> on this machine, and is 2.1× faster at 21 million.</li>
+<li><b>The full pipeline is heavier for Spark</b>, because lags and rolling windows need the data sorted within each station. The two reach a tie at 21 million rows.</li>
+<li><b>Memory decides it on one machine.</b> For 100× more data, Pandas memory grew 35× (0.28 to 9.7 GB, most of the 16 GB laptop), Spark's only 5.8× (1.2 to 6.9 GB). Pandas cannot go much further on this machine; Spark can keep going by processing in partitions, and onto a cluster.</li>
+</ul>
+<p>The answer to the research question is therefore not "Spark is faster" but: <b>use Pandas while the data fits comfortably in one machine's memory, and Spark beyond that</b>. The measurements show where that point is.</p>
+</div>
+<div>
+<h2>Limitations</h2>
+<ul>
+<li>Spark ran in local mode on one computer, not on a multi-machine cluster, so its main advantage was not tested.</li>
+<li>Larger inputs repeat the real weather rows (each copy acts as a separate station). They add workload, not new weather information.</li>
+<li>Times depend on this machine and these software versions.</li>
+<li>Spark's memory is sampled and includes its Java runtime.</li>
+<li>v2 and v3 ran on different computers, so only the size of the difference between them is meaningful, not exact figures.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<script>
+{
+const R=[210432,1052160,2104320,5260800,10521600,21043200];
+const D=[
+ {p:[0.0757,0.1457,0.2046,0.4117,0.7292,1.4343],s:[0.2358,0.1932,0.1753,0.1873,0.2773,0.6940],u:"s"},
+ {p:[0.2423,0.9332,1.7779,4.5761,10.2930,24.4790],s:[1.0062,2.2551,3.4303,6.7037,12.8399,24.7535],u:"s"},
+ {p:[0.278,0.891,1.658,4.072,6.761,9.713],s:[1.199,1.904,2.387,3.582,5.310,6.929],u:"GB"}
+];
+const PD="#38a3f0",SP="#e9497b";
+const short=n=>n>=1e6?(Math.round(n/1e6*10)/10).toString().replace(/\.0$/,"")+"M":Math.round(n/1e3)+"k";
+const fmt=(v,u)=>u==="GB"?(v<1?v.toFixed(2):v.toFixed(1))+" GB":(v<1?v.toFixed(2):v<10?v.toFixed(2):v.toFixed(1))+" s";
+const lg=Math.log10;
+function ticks(lo,hi){const out=[];for(let e=Math.floor(lg(lo));e<=Math.ceil(lg(hi));e++)for(const m of [1,2,5]){const v=m*10**e;if(v>=lo&&v<=hi)out.push(v)}return out}
+function draw(i){
+ const s=document.getElementById("c"+i),d=D[i],W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
+ const m={l:46,r:62,t:12,b:30},iw=W-m.l-m.r,ih=H-m.t-m.b;
+ const all=d.p.concat(d.s),lo=Math.min(...all)*0.8,hi=Math.max(...all)*1.25,xl=1.8e5,xh=2.4e7;
+ const X=v=>m.l+(lg(v)-lg(xl))/(lg(xh)-lg(xl))*iw,Y=v=>m.t+ih-(lg(v)-lg(lo))/(lg(hi)-lg(lo))*ih;
+ let h="";
+ let yt=ticks(lo,hi);if(yt.length>6)yt=yt.filter(v=>[1,5].includes(Math.round(v/10**Math.floor(lg(v)+1e-9))));
+ for(const v of yt){const y=Y(v);h+=`<line x1="${m.l}" x2="${m.l+iw}" y1="${y}" y2="${y}" stroke="#2a4a6e"/><text x="${m.l-6}" y="${y+4}" text-anchor="end">${v}${v===yt[yt.length-1]?" "+d.u:""}</text>`}
+ R.forEach((r,j)=>{if(W<520&&(j===1||j===3))return;const x=X(r);h+=`<text x="${x}" y="${H-8}" text-anchor="middle">${short(r)}</text>`});
+ 
+ const line=(a,c)=>`<polyline fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round" points="${a.map((v,j)=>X(R[j])+","+Y(v)).join(" ")}"/>`;
+ h+=line(d.p,PD)+line(d.s,SP);
+ d.p.forEach((v,j)=>{h+=`<circle cx="${X(R[j])}" cy="${Y(v)}" r="4.5" fill="${PD}" stroke="#0a2540" stroke-width="2"><title>Pandas, ${short(R[j])} rows: ${fmt(v,d.u)}</title></circle>`});
+ d.s.forEach((v,j)=>{const x=X(R[j]),y=Y(v);h+=`<rect x="${x-4.5}" y="${y-4.5}" width="9" height="9" fill="${SP}" stroke="#0a2540" stroke-width="2"><title>Spark, ${short(R[j])} rows: ${fmt(v,d.u)}</title></rect>`});
+ let yp=Y(d.p[5]),ys=Y(d.s[5]);
+ if(Math.abs(yp-ys)<16){const mid=(yp+ys)/2,up=d.p[5]>=d.s[5];yp=mid+(up?-8:8);ys=mid+(up?8:-8)}
+ const lx=X(R[5])+9;
+ h+=`<text class="lab" x="${lx}" y="${yp+4}" style="fill:${PD}">Pandas</text><text class="lab" x="${lx}" y="${ys+4}" style="fill:${SP}">Spark</text>`;
+ s.innerHTML=h;
+}
+const ro=new ResizeObserver(()=>{for(let i=0;i<3;i++)draw(i)});
+for(let i=0;i<3;i++)ro.observe(document.getElementById("c"+i));
+document.getElementById("rows").innerHTML=R.map((r,j)=>{
+ const c=(x,y,u)=>{const fx=fmt(x,u),fy=fmt(y,u);return x<y?[`<b>${fx}</b>`,fy]:[fx,`<b>${fy}</b>`]};
+ const a=c(D[0].p[j],D[0].s[j],"s"),f=c(D[1].p[j],D[1].s[j],"s"),g=c(D[2].p[j],D[2].s[j],"GB");
+ return `<tr><td class="r">${r.toLocaleString("en-GB")}</td><td class="r">${a[0]}</td><td class="r">${a[1]}</td><td class="r">${f[0]}</td><td class="r">${f[1]}</td><td class="r">${g[0]}</td><td class="r">${g[1]}</td></tr>`}).join("");
+}
+</script>
+</body>
+</html>

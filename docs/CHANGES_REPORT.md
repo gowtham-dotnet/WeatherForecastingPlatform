@@ -176,7 +176,7 @@ Measured against the dissertation proposal, it had these gaps:
 |---|---|---|
 | Aggregation | 1.43 s | **0.69 s** (2.1× faster; Spark leads from ~2M rows) |
 | Feature engineering | 24.5 s | 24.8 s (tie) |
-| Peak memory, feature engineering | 9.9 GB | **7.1 GB** (Spark lower from ~5M rows) |
+| Peak memory, feature engineering | 9.7 GB | **6.9 GB** (29% less; Spark lower from ~5M rows) |
 
 - **Honest reading:** on one laptop, Pandas is faster for small data because Spark has a start-up cost. Spark catches up as the data grows and uses noticeably less memory. Memory, not speed, is what limits a single machine. The figure is `reports/figures/scalability_comparison_v3.png`.
 

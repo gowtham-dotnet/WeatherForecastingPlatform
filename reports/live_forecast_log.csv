@@ -1,3 +1,4 @@
+<<<<<<< Updated upstream
 forecast_id,city,model,forecast_created_utc,input_time_local,target_time_local,predicted_temperature_c,input_temperature_c,data_source,model_version,reference_temperature_c,reference_source,reference_recorded_utc,met_eireann_temperature_c,met_eireann_station,met_eireann_status,met_eireann_recorded_utc
 6597bbfa-27ed-4eb9-96e6-8d4e39980510,Cork,Random Forest,2026-10-12T16:08:18.553799+00:00,2026-10-12T17:00:00,2026-10-12T18:00:00,16.85090914933152,,Open-Meteo Forecast API,legacy-12-features,17.2,Open-Meteo Archive API; historical reanalysis/reference data,2026-12-03T05:40:11.130008+00:00,,Cork Airport,unavailable: older than the 2-day observation window,
 4b92d218-8df5-4ce4-bda1-6b1aea119670,Dublin,Random Forest,2026-10-12T16:08:25.229210+00:00,2026-10-12T17:00:00,2026-10-12T18:00:00,18.620580940122608,,Open-Meteo Forecast API,legacy-12-features,17.9,Open-Meteo Archive API; historical reanalysis/reference data,2026-12-03T05:40:11.424420+00:00,,Dublin Airport,unavailable: older than the 2-day observation window,
@@ -145,3 +146,22 @@ cb435542-60e3-4bb1-971e-4f5d955083f9,Cork,Gradient Boosting,2026-12-03T16:05:05.
 50751988-2a30-470a-afad-61417c23ed6f,Limerick,Linear Regression,2026-12-03T16:05:06.203168+00:00,2026-12-03T16:00:00,2026-12-03T17:00:00,3.7511163519113344,4.3,Open-Meteo Forecast API,fe2f63c2f5,,,,,Shannon Airport (~20 km from Limerick),pending: target hour in the future,
 76fd5cd2-5c9d-4d19-82e9-0a347b3b8567,Limerick,Random Forest,2026-12-03T16:05:06.209298+00:00,2026-12-03T16:00:00,2026-12-03T17:00:00,3.4841097208131147,4.3,Open-Meteo Forecast API,fe2f63c2f5,,,,,Shannon Airport (~20 km from Limerick),pending: target hour in the future,
 6eec279f-cb64-4b23-917d-87067bbe9e83,Limerick,Gradient Boosting,2026-12-03T16:05:06.214415+00:00,2026-12-03T16:00:00,2026-12-03T17:00:00,3.240079485220124,4.3,Open-Meteo Forecast API,fe2f63c2f5,,,,,Shannon Airport (~20 km from Limerick),pending: target hour in the future,
+=======
+forecast_id,city,model,forecast_created_utc,input_time_local,target_time_local,predicted_temperature_c,data_source,reference_temperature_c,reference_source,reference_recorded_utc
+6597bbfa-27ed-4eb9-96e6-8d4e39980510,Cork,Random Forest,2026-10-12T16:08:18.553799+00:00,2026-10-12T17:00:00,2026-10-12T18:00:00,16.85090914933152,Open-Meteo Forecast API,,,
+4b92d218-8df5-4ce4-bda1-6b1aea119670,Dublin,Random Forest,2026-10-12T16:08:25.229210+00:00,2026-10-12T17:00:00,2026-10-12T18:00:00,18.620580940122608,Open-Meteo Forecast API,,,
+967d4aa6-896b-4cf7-87df-ddb40ada7077,Cork,Random Forest,2026-10-12T16:38:54.116376+00:00,2026-10-12T17:00:00,2026-10-12T18:00:00,16.930611718016934,Open-Meteo Forecast API,,,
+5f0d3cc9-fe02-45e8-bb75-0354ffe86d80,Cork,Linear Regression,2026-10-12T16:38:54.160120+00:00,2026-10-12T17:00:00,2026-10-12T18:00:00,17.227224516738815,Open-Meteo Forecast API,,,
+567d44b9-7ca7-45a8-ad89-f847d3b460b8,Dublin,Random Forest,2026-10-12T16:39:01.796171+00:00,2026-10-12T17:00:00,2026-10-12T18:00:00,18.568764542743253,Open-Meteo Forecast API,,,
+356788e6-0b10-44e3-90dd-da498e1bd18b,Dublin,Linear Regression,2026-10-12T16:39:01.831203+00:00,2026-10-12T17:00:00,2026-10-12T18:00:00,18.542055411431107,Open-Meteo Forecast API,,,
+d94338ac-9e9c-42f4-88ed-60d6d7a8b3f6,Cork,Random Forest,2026-10-12T16:41:19.695159+00:00,2026-10-12T17:00:00,2026-10-12T18:00:00,16.930611718016934,Open-Meteo Forecast API,,,
+00a254ae-cb89-4fb3-b317-e6c9a785d7de,Cork,Linear Regression,2026-10-12T16:41:19.731105+00:00,2026-10-12T17:00:00,2026-10-12T18:00:00,17.227224516738815,Open-Meteo Forecast API,,,
+a0a77ef1-0af4-4ef0-a949-aba791a5936d,Dublin,Random Forest,2026-10-12T21:26:55.331396+00:00,2026-10-12T22:00:00,2026-10-12T23:00:00,18.090855909751173,Open-Meteo Forecast API,,,
+ed0ae3f4-2503-402b-80cb-7ec03afe4214,Dublin,Linear Regression,2026-10-12T21:26:55.375528+00:00,2026-10-12T22:00:00,2026-10-12T23:00:00,18.144974646270747,Open-Meteo Forecast API,,,
+6808f796-44df-48fb-93f3-38f52d308b46,Cork,Random Forest,2026-10-15T16:15:36.003450+00:00,2026-10-15T17:00:00,2026-10-15T18:00:00,15.339950735294115,Open-Meteo Forecast API,,,
+40a673f9-b0d4-4b71-9bd6-1664231fcdfd,Cork,Linear Regression,2026-10-15T16:15:36.040581+00:00,2026-10-15T17:00:00,2026-10-15T18:00:00,14.879052922880874,Open-Meteo Forecast API,,,
+21d8a9fc-ee1a-45dc-b1ec-bccb6f2c9d28,Dublin,Random Forest,2026-10-15T16:15:58.256080+00:00,2026-10-15T17:00:00,2026-10-15T18:00:00,14.682739307754495,Open-Meteo Forecast API,,,
+8276cb67-bb16-4153-b1ed-a2ce0e9def3a,Dublin,Linear Regression,2026-10-15T16:15:58.276151+00:00,2026-10-15T17:00:00,2026-10-15T18:00:00,14.342709798988524,Open-Meteo Forecast API,,,
+72b89602-fcef-4da3-a73c-542a2d171307,Dublin,Random Forest,2026-12-02T21:27:04.510752+00:00,2026-12-02T21:00:00,2026-12-02T22:00:00,5.725890539621182,Open-Meteo Forecast API,,,
+b8e0d221-cc2d-4079-8c04-bf12faae7cc4,Dublin,Linear Regression,2026-12-02T21:27:04.543681+00:00,2026-12-02T21:00:00,2026-12-02T22:00:00,5.669174712073549,Open-Meteo Forecast API,,,
+>>>>>>> Stashed changes

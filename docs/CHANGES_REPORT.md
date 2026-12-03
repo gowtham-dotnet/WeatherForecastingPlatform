@@ -1,8 +1,8 @@
 # Change Report: Weather Forecasting Platform
 
-**Compared:** the original repository (`main`, commit `13865b2`, "Initial commit", 29 Nov 2026) with the improved branch `dissertation-improvements` (commit `f3ee0fd`, 3 Dec 2026).
+**Compared:** the original repository (`main`, commit `13865b2`, "Initial commit", 29 Nov 2026) with the improved branch `dissertation-improvements` (3 Dec 2026). Trained models and data are in release **v2.0**.
 
-**Size of change:** 59 files changed, 4,282 lines added, 1,463 removed. Five commits:
+**Size of change:** 59 files changed, 4,282 lines added, 1,463 removed. Main commits:
 
 | Commit | What it did |
 |---|---|
@@ -11,6 +11,7 @@
 | `6e4a54f` | Hyperparameter tuning, calendar features, Met Éireann live evaluation, redesigned dashboard |
 | `41f8928` | Frozen data snapshot, pinned download model, Spark benchmark made to run on Windows |
 | `f3ee0fd` | Benchmark re-run with the final feature set |
+| `7e9ae05`, `5a618d2` | This report; README section on downloading the models from release v2.0 |
 
 ---
 
@@ -132,7 +133,7 @@ Measured against the dissertation proposal, it had these gaps:
 - **Now:** both are proper folders (`notebooks/.gitkeep`, `tests/__init__.py`, `tests/test_pipeline.py`), with a `pytest.ini`.
 
 ### O. Open-Meteo reproducibility: frozen data snapshot
-- **Problem found in the audit:** the exact data behind all results could no longer be downloaded (see I), and it wasn't stored in git, so the results couldn't be reproduced on another computer.
+- **Problem found in the audit:** the exact data behind all results could no longer be downloaded (see I). It survived only as an asset of release v1.0, and nothing in the code or README pointed to it or checked it.
 - **Now:**
   - `data/snapshot/weather_multicity_2019_2024.parquet`: the exact dataset (210,432 hourly records, 1.5 MB), with a SHA-256 checksum in `SNAPSHOT.json`.
   - `python -m src.data.snapshot` verifies the checksum and restores the file; `--check` only verifies.
@@ -231,7 +232,7 @@ See **M**. The silent Dublin fallback in the Met Éireann service would have giv
 1. **Live accuracy needs time.** The hourly job started on 3 Dec 2026. Collect 2–4 weeks before quoting live results. Don't retrain the models during that period: retraining changes the model version, and scoring would start again.
 2. **Benchmark limits.** Spark runs in local mode on one machine, not on a cluster. The larger datasets repeat historical rows: they are workload for timing, not new observations.
 3. **Met Éireann readings** are whole degrees, and the Galway and Limerick stations are about 20 km from the city centres.
-4. **Merging:** all work is on the branch `dissertation-improvements`; `main` still holds the original version.
+4. **Merging:** all work is on the branch `dissertation-improvements`, proposed as a pull request into `main`.
 
 ## 5. How to check any of this
 

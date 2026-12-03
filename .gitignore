@@ -40,3 +40,6 @@ logs/
 
 # Frozen dataset behind all reported results (see data/snapshot/SNAPSHOT.json)
 !data/snapshot/
+
+# Release staging (uploaded to GitHub releases, not committed)
+release/

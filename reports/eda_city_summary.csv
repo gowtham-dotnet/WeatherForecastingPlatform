@@ -1,0 +1,5 @@
+location,records,mean_temperature,min_temperature,max_temperature,mean_humidity,annual_precipitation_mm,wet_hour_share,mean_wind_speed
+Dublin,52608,10.964,-2.9,27.3,79.887,949.817,0.131,16.941
+Cork,52608,10.627,-4.6,29.0,83.325,1322.167,0.16,14.144
+Galway,52608,10.828,-3.1,28.5,81.759,1469.95,0.193,16.227
+Limerick,52608,10.545,-5.3,30.1,83.049,1417.5,0.196,13.445

@@ -1,9 +1,9 @@
 from pathlib import Path
+import json
 
+import joblib
 import numpy as np
 import pandas as pd
-import json
-import joblib
 
 from sklearn.ensemble import (
     HistGradientBoostingRegressor,
@@ -11,6 +11,8 @@ from sklearn.ensemble import (
 )
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error
+
+from src.features.build_features import FEATURE_COLUMNS, TARGET_COLUMN
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -25,26 +27,11 @@ INPUT_PATH = (
 OUTPUT_DIR = PROJECT_ROOT / "reports"
 OUTPUT_PATH = OUTPUT_DIR / "model_evaluation.csv"
 
-FEATURE_COLUMNS = [
-    "temperature_2m",
-    "relative_humidity_2m",
-    "precipitation",
-    "wind_speed_10m",
-    "temperature_lag_1",
-    "temperature_lag_3",
-    "temperature_lag_24",
-    "temperature_lag_168",
-    "temperature_rolling_mean_24",
-    "humidity_lag_1",
-    "precipitation_lag_1",
-    "wind_speed_lag_1",
-]
-
-TARGET_COLUMN = "target_temperature_next_hour"
 TEST_FRACTION = 0.20
 RANDOM_STATE = 42
 
 MODEL_DIR = PROJECT_ROOT / "models" / "trained"
+BEST_PARAMS_PATH = MODEL_DIR / "best_params.json"
 
 # Display name -> saved model file. Shared by the evaluation
 # scripts and the dashboard so every component uses the same models.
@@ -55,10 +42,24 @@ MODEL_FILES = {
 }
 
 
-def build_models():
-    """Return untrained model instances keyed by display name."""
+def load_tuned_params():
+    """Settings chosen by tune_models.py, or {} if not tuned yet."""
 
-    return {
+    if not BEST_PARAMS_PATH.exists():
+        return {}
+    with open(BEST_PARAMS_PATH, "r", encoding="utf-8") as file:
+        return json.load(file).get("params", {})
+
+
+def build_models(use_tuned=True):
+    """
+    Return untrained model instances keyed by display name.
+
+    When use_tuned is True and tune_models.py has been run, the tuned
+    settings replace the defaults below.
+    """
+
+    models = {
         "Linear Regression": LinearRegression(),
         "Random Forest": RandomForestRegressor(
             n_estimators=100,
@@ -78,6 +79,13 @@ def build_models():
             random_state=RANDOM_STATE,
         ),
     }
+
+    if use_tuned:
+        for name, params in load_tuned_params().items():
+            if name in models:
+                models[name].set_params(**params)
+
+    return models
 
 
 def chronological_split(df):
@@ -183,6 +191,7 @@ def main():
             str(test_df["time"].max()),
         ],
         "model_files": MODEL_FILES,
+        "tuned_params": load_tuned_params(),
         "metrics": results,
     }
 

@@ -1,13 +1,16 @@
-pandas
-numpy
-requests
-pyarrow
-matplotlib
-seaborn
-scikit-learn
-joblib
-streamlit
-plotly
-pyspark
-pytest
-psutil
+# Versions used to produce the results in reports/ (Python 3.13).
+# Saved models (models/trained/*.joblib) require the same scikit-learn.
+pandas==3.1.2
+numpy==2.5.5
+scipy==1.18.1
+requests==2.34.2
+pyarrow==26.0.1
+matplotlib==3.11.2
+seaborn==0.13.2
+scikit-learn==1.9.1
+joblib==1.6.0
+streamlit==1.68.0
+plotly==7.2.0
+pyspark==4.3.0
+psutil==7.2.2
+pytest==9.2.0

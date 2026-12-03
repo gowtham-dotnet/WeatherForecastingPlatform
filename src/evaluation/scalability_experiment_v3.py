@@ -25,6 +25,7 @@ from pathlib import Path
 from time import perf_counter
 import argparse
 import json
+import math
 import multiprocessing as mp
 import os
 import platform
@@ -35,6 +36,8 @@ import sys
 import threading
 
 import pandas as pd
+
+from src.features.build_features import FEATURE_COLUMNS, TARGET_COLUMN
 
 os.environ["PYSPARK_PYTHON"] = sys.executable
 os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
@@ -61,21 +64,6 @@ AGGREGATION_COLUMNS = [
     "wind_speed_10m",
 ]
 
-FEATURE_COLUMNS = [
-    "temperature_2m",
-    "relative_humidity_2m",
-    "precipitation",
-    "wind_speed_10m",
-    "temperature_lag_1",
-    "temperature_lag_3",
-    "temperature_lag_24",
-    "temperature_lag_168",
-    "temperature_rolling_mean_24",
-    "humidity_lag_1",
-    "precipitation_lag_1",
-    "wind_speed_lag_1",
-]
-TARGET_COLUMN = "target_temperature_next_hour"
 CHECKSUM_COLUMNS = FEATURE_COLUMNS + [TARGET_COLUMN]
 
 
@@ -304,6 +292,14 @@ def spark_build_features(spark_df, F, Window):
         )
         .withColumn(
             TARGET_COLUMN, F.lead("temperature_2m", 1).over(ordered)
+        )
+        .withColumn("hour_sin", F.sin(2 * math.pi * F.hour("time") / 24))
+        .withColumn("hour_cos", F.cos(2 * math.pi * F.hour("time") / 24))
+        .withColumn(
+            "doy_sin", F.sin(2 * math.pi * F.dayofyear("time") / 365.25)
+        )
+        .withColumn(
+            "doy_cos", F.cos(2 * math.pi * F.dayofyear("time") / 365.25)
         )
         .withColumn(
             "_gap_seconds",
@@ -640,7 +636,8 @@ def main():
                 "feature engineering": (
                     "Hourly-continuity check, temperature lags 1/3/24/168, "
                     "24-hour rolling mean of previous hours, lagged "
-                    "humidity/precipitation/wind, next-hour target, drop "
+                    "humidity/precipitation/wind, cyclic calendar "
+                    "features, next-hour target, drop "
                     "incomplete rows, write Parquet."
                 ),
             },

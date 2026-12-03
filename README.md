@@ -5,13 +5,14 @@ MSc dissertation project: *Design and Evaluation of a Scalable Big Data Framewor
 The platform downloads historical hourly weather for four Irish cities (Dublin, Cork, Galway, Limerick, 2019–2024) from the Open-Meteo archive. It then:
 
 - builds forecasting features that use only past data
-- compares machine-learning models with simple baselines
+- compares tuned machine-learning models with simple baselines, 1 to 24 hours ahead
+- logs live forecasts every hour and checks them against Met Éireann station observations
 - benchmarks Pandas against Apache Spark
-- shows everything in a Streamlit dashboard
+- shows everything in an interactive Streamlit dashboard
 
 ## Setup
 
-Requires Python 3.11+ and Java 17+ for PySpark.
+Requires Python 3.13 and Java 17+ for PySpark. Package versions are pinned in `requirements.txt`, and the saved models need the same scikit-learn version.
 
 ```bash
 python -m venv .venv
@@ -27,17 +28,42 @@ Run the commands from the project root, in this order:
 |---|---|---|
 | 1. Download data | `python -m src.data.ingestion` | `data/raw/multi_city/` |
 | 2. Validate and combine cities | `python -m src.data.validate_multicity` | `data/processed/weather_multicity_2019_2024.parquet` |
-| 3. (Optional) Load into SQLite | `python -m src.database.weather_database` | `data/database/weather.db` |
-| 4. Build features | `python -m src.features.build_features` | `data/processed/weather_forecasting_features.parquet` |
-| 5. Train one-hour-ahead models | `python -m src.models.train_models` | `models/trained/`, `reports/model_evaluation.csv` |
-| 6. Per-city and per-month evaluation | `python -m src.evaluation.detailed_evaluation` then `python -m src.evaluation.plot_monthly_evaluation` | `reports/evaluation_by_*.csv`, figure |
-| 7. Multi-horizon experiment | `python -m src.models.multi_horizon` | `reports/multi_horizon_*.csv`, figure |
-| 8. Pandas vs Spark scalability | `python -m src.evaluation.scalability_experiment_v3` (add `--scales 100 --append` for a larger size) then `python -m src.evaluation.plot_scalability_v3` | `reports/scalability_results_v3.csv`, figure |
-| 9. Dashboard | `streamlit run app.py` | |
+| 3. Exploratory analysis | `python -m src.visualization.exploratory_analysis` | `reports/figures/`, `reports/eda_city_summary.csv` |
+| 4. (Optional) Load into SQLite | `python -m src.database.weather_database` | `data/database/weather.db` |
+| 5. Build features | `python -m src.features.build_features` | `data/processed/weather_forecasting_features.parquet` |
+| 6. Tune models | `python -m src.models.tune_models` | `models/trained/best_params.json`, `reports/tuning_results.csv` |
+| 7. Train one-hour-ahead models | `python -m src.models.train_models` | `models/trained/`, `reports/model_evaluation.csv` |
+| 8. Per-city and per-month evaluation | `python -m src.evaluation.detailed_evaluation` then `python -m src.evaluation.plot_monthly_evaluation` | `reports/evaluation_by_*.csv`, figure |
+| 9. Multi-horizon experiment | `python -m src.models.multi_horizon` | `reports/multi_horizon_*.csv`, figure |
+| 10. Pandas vs Spark scalability | `python -m src.evaluation.scalability_experiment_v3` (add `--scales 100 --append` for a larger size) then `python -m src.evaluation.plot_scalability_v3` | `reports/scalability_results_v3.csv`, figure |
+| 11. Dashboard | `streamlit run app.py` | |
 
-Live forecasts made in the dashboard are logged to `reports/live_forecast_log.csv`. To compare them with the temperatures that were later recorded, run `python -m src.evaluation.verify_live_forecasts`.
+`src/data/clean_data.py` and `src/data/inspect_data.py` come from the earlier single-city (Dublin) stage. `scalability_experiment.py` (v1) and `scalability_experiment_v2.py` are superseded by v3. They are kept for the record.
 
-`src/data/clean_data.py`, `src/data/inspect_data.py` and `src/visualization/exploratory_analysis.py` come from the earlier single-city (Dublin) stage. They produce the exploratory figures in `reports/figures/`.
+## Live evaluation
+
+Each run of `python -m src.evaluation.live_cycle`:
+
+1. forecasts the next hour for every city with every saved model and logs the forecasts to `reports/live_forecast_log.csv`. A forecast for the same city, model and hour is only logged once.
+2. matches earlier forecasts with what actually happened, using two references:
+   - **Met Éireann station observations** (independent measurements, published in whole degrees). Stations: Dublin Airport, Cork Airport, Athenry for Galway and Shannon Airport for Limerick. The service only keeps today and yesterday, so the cycle must run at least once a day.
+   - **Open-Meteo archive** (reanalysis estimates, usually available after a few days).
+3. writes accuracy for each reference, model and persistence baseline to `reports/live_forecast_evaluation.csv`.
+
+### Scheduling the live evaluation
+
+To collect several weeks of results, run the cycle every hour.
+
+- **macOS / Linux:** `scripts/install_live_schedule.sh` installs an hourly job, running at :05 past each hour. `scripts/install_live_schedule.sh --remove` uninstalls it. Output goes to `logs/live_cycle.log`.
+- **Windows** (from the project folder, in Command Prompt):
+
+  ```bat
+  schtasks /Create /SC HOURLY /MO 1 /TN WeatherLiveCycle /TR "cmd /c cd /d %CD% && .venv\Scripts\python.exe -m src.evaluation.live_cycle >> logs\live_cycle.log 2>&1"
+  ```
+
+  To remove it: `schtasks /Delete /TN WeatherLiveCycle /F`.
+
+The computer has to be on, and online, for the job to run.
 
 ## Tests
 
@@ -47,21 +73,31 @@ pytest
 
 The tests check that:
 
-- lag, rolling-mean and target features use the correct hours and never mix data from different cities
+- lag, rolling-mean, calendar and target features use the correct hours and never mix data from different cities
+- the live forecast builds exactly the same features as training
 - gaps and duplicate timestamps are rejected
 - the train/test split is chronological for each city
+- the Met Éireann client rejects data from the wrong station and skips missing readings
+- the live accuracy summary scores models and the persistence baseline correctly
 - the Diebold–Mariano test behaves correctly
 
 ## Method summary
 
-- **Features:** current weather; temperature lags of 1, 3, 24 and 168 hours; a 24-hour rolling mean of the previous hours (excluding the current hour); and one-hour lags of humidity, precipitation and wind. The multi-horizon experiment adds hour-of-day and day-of-year as sine/cosine features.
+- **Features (16):** current weather; temperature lags of 1, 3, 24 and 168 hours; a 24-hour rolling mean of the previous hours (excluding the current hour); one-hour lags of humidity, precipitation and wind; and hour of day and day of year encoded as sine/cosine.
 - **Split:** each city is split chronologically. The first 80% is used for training and the last 20% for testing (Oct 2023 – Dec 2024). Rows are never shuffled.
+- **Tuning:** randomised search with rolling-origin cross-validation (`TimeSeriesSplit`, 4 folds, one-week gap), using the training period only.
 - **Models:** Linear Regression, Random Forest and Gradient Boosting (`HistGradientBoostingRegressor`), compared with persistence and 24-hour seasonal-persistence baselines.
 - **Metrics:** MAE and RMSE overall, per city, per month and per horizon (1, 3, 6 and 24 hours). Differences between models are tested with the Diebold–Mariano test.
-- **Scalability:** Pandas and Spark (local mode) read the same Parquet files and are compared on two tasks: a grouped aggregation and the full feature-engineering pipeline. Data sizes go from 210k to 10.5M rows. The runs record end-to-end time, in-memory time and peak memory, and check that both engines produce the same output.
+- **Scalability:** Pandas and Spark (local mode) read the same Parquet files and are compared on two tasks: a grouped aggregation and the full feature-engineering pipeline. Data sizes go from 210k to 21M rows. The runs record end-to-end time, in-memory time and peak memory, and check that both engines produce the same output.
+
+## Data sources and licences
+
+- [Open-Meteo](https://open-meteo.com/) Historical Weather and Forecast APIs (CC BY 4.0).
+- [Met Éireann](https://www.met.ie/) hourly station observations (CC BY 4.0).
 
 ## Limitations
 
 - Spark runs on one machine in local mode, not on a cluster.
 - The larger benchmark datasets repeat historical rows. They are workload for timing, not new observations.
-- Open-Meteo archive values are reanalysis estimates, not readings from a weather station.
+- Open-Meteo values are reanalysis estimates, not readings from a weather station.
+- Met Éireann temperatures are whole degrees. The Galway and Limerick stations are about 20 km from the cities.

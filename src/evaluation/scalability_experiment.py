@@ -204,9 +204,9 @@ def main():
 
         metadata = {
             "python_version": platform.python_version(),
-            "python_executable": python_executable,
+            "python_executable": Path(python_executable).relative_to(ROOT).as_posix() if Path(python_executable).is_relative_to(ROOT) else Path(python_executable).name,
             "platform": platform.platform(),
-            "dataset": str(DATA_PATH),
+            "dataset": DATA_PATH.relative_to(ROOT).as_posix(),
             "records": len(df),
             "cities": sorted(df["location"].dropna().unique().tolist()),
             "spark_master": "local[*]",

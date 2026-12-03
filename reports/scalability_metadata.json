@@ -1,8 +1,8 @@
 {
   "python_version": "3.13.7",
-  "python_executable": "C:\\PavanDessertation\\WeatherForecastingPlatform\\.venv\\Scripts\\python.exe",
+  "python_executable": ".venv/Scripts/python.exe",
   "platform": "Windows-11-10.0.26300-SP0",
-  "dataset": "C:\\PavanDessertation\\WeatherForecastingPlatform\\data\\processed\\weather_multicity_2019_2024.parquet",
+  "dataset": "data/processed/weather_multicity_2019_2024.parquet",
   "records": 210432,
   "cities": [
     "Cork",

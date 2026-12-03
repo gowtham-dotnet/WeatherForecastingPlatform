@@ -5,6 +5,11 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 
+from src.features.build_features import (
+    FEATURE_COLUMNS,
+    add_calendar_features,
+)
+
 
 CITIES = {
     "Dublin": {"latitude": 53.3498, "longitude": -6.2603},
@@ -21,22 +26,6 @@ HOURLY_VARIABLES = [
     "precipitation",
     "wind_speed_10m",
 ]
-
-FEATURE_COLUMNS = [
-    "temperature_2m",
-    "relative_humidity_2m",
-    "precipitation",
-    "wind_speed_10m",
-    "temperature_lag_1",
-    "temperature_lag_3",
-    "temperature_lag_24",
-    "temperature_lag_168",
-    "temperature_rolling_mean_24",
-    "humidity_lag_1",
-    "precipitation_lag_1",
-    "wind_speed_lag_1",
-]
-
 
 def fetch_hourly_weather(city: str) -> pd.DataFrame:
     """Fetch recent hourly weather data for a supported Irish city."""
@@ -94,7 +83,7 @@ def fetch_hourly_weather(city: str) -> pd.DataFrame:
 
 
 def build_latest_features(hourly_data: pd.DataFrame) -> pd.DataFrame:
-    """Build the exact 12 model features for the latest completed hour."""
+    """Build the model features for the latest completed hour."""
 
     df = hourly_data.sort_values("time").copy()
     df = df.reset_index(drop=True)
@@ -129,6 +118,8 @@ def build_latest_features(hourly_data: pd.DataFrame) -> pd.DataFrame:
     df["wind_speed_lag_1"] = (
         df["wind_speed_10m"].shift(1)
     )
+
+    add_calendar_features(df)
 
     # Use the latest hourly record that has already started.
     now = datetime.now(ZoneInfo(TIMEZONE)).replace(tzinfo=None)

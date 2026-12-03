@@ -108,3 +108,108 @@ def test_diebold_mariano_identical_errors_is_undefined():
     groups = pd.Series(["A"] * 100)
     statistic, p_value = diebold_mariano(errors, errors, 1, groups)
     assert np.isnan(statistic) and np.isnan(p_value)
+
+
+# ---------------- calendar features ----------------
+
+def test_calendar_features_are_cyclic():
+    df, _, _, _ = build_features(make_weather(hours=200))
+    midnight = df[df["time"].dt.hour == 0].iloc[0]
+    six_am = df[df["time"].dt.hour == 6].iloc[0]
+    assert midnight["hour_sin"] == pytest.approx(0.0)
+    assert midnight["hour_cos"] == pytest.approx(1.0)
+    assert six_am["hour_sin"] == pytest.approx(1.0)
+    assert (df[["hour_sin", "hour_cos", "doy_sin", "doy_cos"]].abs() <= 1).all().all()
+
+
+# ---------------- live features match training ----------------
+
+def test_live_features_match_training_features(monkeypatch):
+    import datetime as dt
+    from src.data import live_weather
+    from src.features.build_features import FEATURE_COLUMNS
+
+    weather = make_weather(cities=("Cork",), hours=200)
+    weather["temperature_2m"] = np.sin(np.arange(200) / 7) * 5 + 10
+
+    training, _, _, _ = build_features(weather)
+    last_input_time = training["time"].max()
+
+    class FixedNow(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return last_input_time.to_pydatetime().replace(tzinfo=tz)
+
+    monkeypatch.setattr(live_weather, "datetime", FixedNow)
+    live = live_weather.build_latest_features(
+        weather[weather["time"] <= last_input_time]
+    )
+
+    expected = training[training["time"] == last_input_time][FEATURE_COLUMNS]
+    pd.testing.assert_frame_equal(
+        live.reset_index(drop=True), expected.reset_index(drop=True),
+        check_exact=False, rtol=1e-12,
+    )
+
+
+# ---------------- Met Éireann client ----------------
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.payload
+
+
+def met_record(name, temperature, time="05:00"):
+    return {"name": name, "temperature": temperature,
+            "date": "03-12-2026", "reportTime": time}
+
+
+def test_met_eireann_rejects_wrong_station(monkeypatch):
+    from src.data import met_eireann
+
+    monkeypatch.setattr(
+        met_eireann.requests, "get",
+        lambda *a, **k: FakeResponse([met_record("Dublin Airport", "5")]),
+    )
+    with pytest.raises(ValueError, match="expected Cork"):
+        met_eireann.fetch_observations("Cork", "today")
+
+
+def test_met_eireann_parses_and_skips_missing(monkeypatch):
+    from src.data import met_eireann
+
+    payload = [met_record("Cork", "7", "05:00"), met_record("Cork", "-", "04:00"),
+               met_record("Cork", "-2", "03:00")]
+    monkeypatch.setattr(met_eireann.requests, "get",
+                        lambda *a, **k: FakeResponse(payload))
+    observed = met_eireann.fetch_observations("Cork", "today")
+    assert observed["temperature_c"].tolist() == [-2.0, 7.0]
+    assert observed["time"].iloc[-1] == pd.Timestamp("2026-12-03 05:00")
+
+
+# ---------------- live accuracy summary ----------------
+
+def test_live_summary_includes_persistence_once_per_hour():
+    from src.evaluation.verify_live_forecasts import PERSISTENCE, summarise
+
+    log = pd.DataFrame({
+        "city": ["Cork", "Cork"],
+        "model": ["Random Forest", "Linear Regression"],
+        "target_time_local": ["2026-12-03T05:00:00"] * 2,
+        "predicted_temperature_c": [6.0, 8.0],
+        "input_temperature_c": [5.0, 5.0],
+        "met_eireann_temperature_c": [7.0, 7.0],
+        "reference_temperature_c": [np.nan, np.nan],
+    })
+    summary = summarise(log).set_index("model")
+    assert summary.loc["Random Forest", "MAE_C"] == 1.0
+    assert summary.loc["Linear Regression", "bias_C"] == 1.0
+    assert summary.loc[PERSISTENCE, "matched_forecasts"] == 1
+    assert summary.loc[PERSISTENCE, "MAE_C"] == 2.0
+    assert set(summary["reference"]) == {"Met Éireann station"}

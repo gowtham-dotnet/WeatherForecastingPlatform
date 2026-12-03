@@ -8,9 +8,8 @@ horizon, and tests whether those differences are statistically
 significant (Diebold-Mariano test).
 
 Design:
-- Same leakage-aware features as the main pipeline, plus calendar
-  features (hour of day, day of year as sine/cosine), which are known
-  in advance.
+- Same leakage-aware features as the main pipeline, including the
+  calendar features (hour of day, day of year as sine/cosine).
 - Target for horizon h: temperature at time t + h in the same city.
 - Every horizon is evaluated on the same test rows (rows lacking a
   24-hour-ahead target are removed for all horizons).
@@ -53,19 +52,8 @@ IMPORTANCE_PATH = REPORTS_DIR / "multi_horizon_feature_importance.csv"
 FIGURE_PATH = REPORTS_DIR / "figures" / "multi_horizon_mae.png"
 
 HORIZONS = [1, 3, 6, 24]
-CALENDAR_COLUMNS = ["hour_sin", "hour_cos", "doy_sin", "doy_cos"]
-MODEL_FEATURES = FEATURE_COLUMNS + CALENDAR_COLUMNS
+MODEL_FEATURES = FEATURE_COLUMNS  # includes calendar features
 IMPORTANCE_SAMPLE = 20_000
-
-
-def add_calendar_features(df):
-    hour = df["time"].dt.hour
-    day_of_year = df["time"].dt.dayofyear
-    df["hour_sin"] = np.sin(2 * np.pi * hour / 24)
-    df["hour_cos"] = np.cos(2 * np.pi * hour / 24)
-    df["doy_sin"] = np.sin(2 * np.pi * day_of_year / 365.25)
-    df["doy_cos"] = np.cos(2 * np.pi * day_of_year / 365.25)
-    return df
 
 
 def add_horizon_targets(df):
@@ -125,7 +113,6 @@ def main():
     df["time"] = pd.to_datetime(df["time"])
     df = df.sort_values(["location", "time"]).reset_index(drop=True)
 
-    df = add_calendar_features(df)
     df = add_horizon_targets(df)
 
     train, test = chronological_split(df)

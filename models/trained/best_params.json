@@ -1,0 +1,18 @@
+{
+  "method": "RandomizedSearchCV, 12 candidates, TimeSeriesSplit(4 folds, gap 168 h) on the training period only; scoring MAE.",
+  "params": {
+    "Random Forest": {
+      "n_estimators": 300,
+      "min_samples_leaf": 5,
+      "max_features": 0.5,
+      "max_depth": 15
+    },
+    "Gradient Boosting": {
+      "min_samples_leaf": 100,
+      "max_leaf_nodes": 63,
+      "max_iter": 800,
+      "learning_rate": 0.05,
+      "l2_regularization": 1.0
+    }
+  }
+}

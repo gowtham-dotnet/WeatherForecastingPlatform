@@ -36,6 +36,17 @@ METADATA_PATH = MODEL_DIR / "model_metadata.json"
 EVALUATION_PATH = ROOT / "reports" / "model_evaluation.csv"
 CITY_EVALUATION_PATH = ROOT / "reports" / "evaluation_by_city.csv"
 LOG_PATH = ROOT / "reports" / "live_forecast_log.csv"
+HORIZON_PATH = ROOT / "reports" / "multi_horizon_evaluation.csv"
+HORIZON_SIGNIFICANCE_PATH = (
+    ROOT / "reports" / "multi_horizon_significance.csv"
+)
+HORIZON_IMPORTANCE_PATH = (
+    ROOT / "reports" / "multi_horizon_feature_importance.csv"
+)
+SCALABILITY_V3_PATH = ROOT / "reports" / "scalability_results_v3.csv"
+SCALABILITY_V3_METADATA_PATH = (
+    ROOT / "reports" / "scalability_metadata_v3.json"
+)
 SCALABILITY_PATH = ROOT / "reports" / "scalability_results_v2.csv"
 SCALABILITY_METADATA_PATH = (
     ROOT / "reports" / "scalability_metadata_v2.json"
@@ -685,84 +696,253 @@ if CITY_EVALUATION_PATH.exists():
 
 
 # ============================================================
+# 10b. Multi-horizon evaluation
+# ============================================================
+
+if HORIZON_PATH.exists():
+    try:
+        st.subheader("Forecast error by horizon")
+        st.caption(
+            "Separate experiment: models retrained for 1, 3, 6 and 24 "
+            "hours ahead with added calendar features, all evaluated "
+            "on the same chronological test rows."
+        )
+
+        horizons = pd.read_csv(HORIZON_PATH)
+        horizon_metric = st.selectbox(
+            "Horizon metric",
+            ["MAE", "RMSE"],
+            key="horizon_metric_choice",
+        )
+        horizon_figure = px.line(
+            horizons,
+            x="horizon_hours",
+            y=horizon_metric,
+            color="model",
+            markers=True,
+            log_x=True,
+            labels={
+                "horizon_hours": "Forecast horizon (hours)",
+                "model": "Model",
+                horizon_metric: f"{horizon_metric} (°C)",
+            },
+        )
+        horizon_figure.update_xaxes(
+            tickvals=sorted(horizons["horizon_hours"].unique())
+        )
+        st.plotly_chart(horizon_figure, width="stretch")
+
+        st.dataframe(
+            horizons.pivot(
+                index="model",
+                columns="horizon_hours",
+                values=horizon_metric,
+            ).round(4).rename(columns=lambda h: f"t+{h}h"),
+            width="stretch",
+        )
+
+        if HORIZON_SIGNIFICANCE_PATH.exists():
+            with st.expander("Diebold–Mariano significance tests"):
+                st.caption(
+                    "Absolute-error loss with small-sample correction. "
+                    "A negative statistic means model A has lower error."
+                )
+                st.dataframe(
+                    pd.read_csv(HORIZON_SIGNIFICANCE_PATH).round(4),
+                    hide_index=True,
+                    width="stretch",
+                )
+
+        if HORIZON_IMPORTANCE_PATH.exists():
+            importance = pd.read_csv(HORIZON_IMPORTANCE_PATH)
+            importance_horizon = st.selectbox(
+                "Feature importance for horizon",
+                sorted(importance["horizon_hours"].unique()),
+                format_func=lambda h: f"t+{h}h",
+                key="importance_horizon",
+            )
+            selected_importance = importance[
+                importance["horizon_hours"] == importance_horizon
+            ].sort_values("mae_increase_mean")
+            st.plotly_chart(
+                px.bar(
+                    selected_importance,
+                    x="mae_increase_mean",
+                    y="feature",
+                    error_x="mae_increase_std",
+                    orientation="h",
+                    title=(
+                        "Permutation importance — "
+                        f"{selected_importance['model'].iloc[0]}"
+                    ),
+                    labels={
+                        "mae_increase_mean": "MAE increase when shuffled (°C)",
+                        "feature": "Feature",
+                    },
+                ),
+                width="stretch",
+            )
+
+    except Exception as exc:
+        st.warning(f"Could not display multi-horizon results: {exc}")
+
+
+# ============================================================
 # 11. Data-processing performance (Pandas vs Spark)
 # ============================================================
 
 st.divider()
 st.header("Data-processing performance: Pandas vs Apache Spark")
 
-if SCALABILITY_PATH.exists():
+
+def show_experiment_metadata(metadata_path):
+    if not metadata_path.exists():
+        return
+    with open(metadata_path, "r", encoding="utf-8") as file:
+        experiment = json.load(file)
+
+    with st.expander("Experiment set-up and limitations"):
+        st.write(
+            f"**Spark:** {experiment.get('spark_version')} "
+            f"({experiment.get('spark_master')}), "
+            f"**Python:** {experiment.get('python_version')}, "
+            f"**Platform:** {experiment.get('platform')}"
+        )
+        for key in [
+            "timing_method",
+            "scaled_data_method",
+            "memory_method",
+            "correctness",
+        ]:
+            if experiment.get(key):
+                st.write(experiment[key])
+        for name, description in experiment.get("workloads", {}).items():
+            st.write(f"**{name.capitalize()}:** {description}")
+        for limitation in experiment.get("limitations", []):
+            st.write(f"- {limitation}")
+
+
+if SCALABILITY_V3_PATH.exists():
     try:
-        scalability = pd.read_csv(SCALABILITY_PATH)
+        scalability = pd.read_csv(SCALABILITY_V3_PATH)
 
         st.caption(
-            "Median time of a grouped weather aggregation as the "
-            "dataset is scaled. Larger sizes repeat historical rows to "
-            "create a heavier workload; they are not new observations."
+            "Both engines read the same Parquet files. Larger sizes "
+            "repeat historical rows as separate virtual stations to "
+            "create a heavier workload; they are not new observations. "
+            "Outputs of both engines were cross-checked at every size."
         )
 
-        timing_columns = {
-            "aggregation_median_seconds": "Aggregation (median)",
-            "dataframe_creation_seconds": "DataFrame creation",
-        }
-        timing_choice = st.selectbox(
-            "Timing to compare",
-            list(timing_columns),
-            format_func=timing_columns.get,
-            key="scalability_timing_choice",
+        workload_col, mode_col, scale_col = st.columns(3)
+        workload_choice = workload_col.selectbox(
+            "Workload",
+            sorted(scalability["workload"].unique()),
+            key="scalability_workload",
         )
-        log_scale = st.checkbox(
-            "Logarithmic time axis",
+        workload_rows = scalability[
+            scalability["workload"] == workload_choice
+        ]
+        mode_choice = mode_col.selectbox(
+            "Measurement",
+            sorted(workload_rows["mode"].unique()),
+            key="scalability_mode",
+        )
+        log_scale = scale_col.checkbox(
+            "Logarithmic axes",
             value=True,
             key="scalability_log_scale",
         )
 
-        scalability_figure = px.line(
-            scalability,
+        selected = workload_rows[
+            (workload_rows["mode"] == mode_choice)
+            & (workload_rows["status"] == "ok")
+        ].sort_values("records")
+
+        time_figure = px.line(
+            selected,
             x="records",
-            y=timing_choice,
+            y="median_seconds",
             color="engine",
             markers=True,
+            log_x=log_scale,
             log_y=log_scale,
+            title="Median run time",
             labels={
                 "records": "Records processed",
                 "engine": "Engine",
-                timing_choice: "Seconds",
+                "median_seconds": "Seconds",
             },
         )
-        st.plotly_chart(scalability_figure, width="stretch")
+        memory_figure = px.line(
+            selected,
+            x="records",
+            y="peak_memory_mb",
+            color="engine",
+            markers=True,
+            log_x=log_scale,
+            title="Peak memory",
+            labels={
+                "records": "Records processed",
+                "engine": "Engine",
+                "peak_memory_mb": "Peak memory (MB)",
+            },
+        )
+
+        time_chart_col, memory_chart_col = st.columns(2)
+        time_chart_col.plotly_chart(time_figure, width="stretch")
+        memory_chart_col.plotly_chart(memory_figure, width="stretch")
+
+        failures = workload_rows[workload_rows["status"] != "ok"]
+        if not failures.empty:
+            st.warning(
+                "Runs that did not complete: "
+                + "; ".join(
+                    f"{row.engine} at {row.records:,} records "
+                    f"({row.status})"
+                    for row in failures.itertuples()
+                )
+            )
 
         st.dataframe(
-            scalability,
+            selected,
             hide_index=True,
             width="stretch",
         )
+        show_experiment_metadata(SCALABILITY_V3_METADATA_PATH)
 
-        if SCALABILITY_METADATA_PATH.exists():
-            with open(
-                SCALABILITY_METADATA_PATH, "r", encoding="utf-8"
-            ) as file:
-                scalability_metadata = json.load(file)
+    except Exception as exc:
+        st.warning(f"Could not display scalability results: {exc}")
 
-            with st.expander("Experiment set-up and limitations"):
-                st.write(
-                    f"**Spark:** {scalability_metadata.get('spark_version')} "
-                    f"({scalability_metadata.get('spark_master')}), "
-                    f"**Python:** {scalability_metadata.get('python_version')}, "
-                    f"**Platform:** {scalability_metadata.get('platform')}"
-                )
-                st.write(scalability_metadata.get("timing_method", ""))
-                for limitation in scalability_metadata.get(
-                    "limitations", []
-                ):
-                    st.write(f"- {limitation}")
-
+elif SCALABILITY_PATH.exists():
+    try:
+        scalability = pd.read_csv(SCALABILITY_PATH)
+        st.caption(
+            "Median time of a grouped weather aggregation (experiment "
+            "V2). Run scalability_experiment_v3 for end-to-end results."
+        )
+        st.plotly_chart(
+            px.line(
+                scalability,
+                x="records",
+                y="aggregation_median_seconds",
+                color="engine",
+                markers=True,
+                log_y=True,
+                labels={
+                    "records": "Records processed",
+                    "engine": "Engine",
+                    "aggregation_median_seconds": "Seconds",
+                },
+            ),
+            width="stretch",
+        )
+        show_experiment_metadata(SCALABILITY_METADATA_PATH)
     except Exception as exc:
         st.warning(f"Could not display scalability results: {exc}")
 else:
     st.info(
         "No scalability results found. Run "
-        "`python -m src.evaluation.scalability_experiment_v2`."
+        "`python -m src.evaluation.scalability_experiment_v3`."
     )
 
 

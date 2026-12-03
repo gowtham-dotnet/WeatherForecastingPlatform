@@ -1,12 +1,16 @@
-
 from pathlib import Path
 
-import numpy as np
+import joblib
 import pandas as pd
 
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.linear_model import LinearRegression
-from sklearn.metrics import mean_absolute_error, mean_squared_error
+from src.models.train_models import (
+    FEATURE_COLUMNS,
+    MODEL_DIR,
+    MODEL_FILES,
+    TARGET_COLUMN,
+    calculate_metrics as metrics,
+    chronological_split,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,70 +24,33 @@ OUTPUT_DIR = ROOT / "reports"
 CITY_OUTPUT = OUTPUT_DIR / "evaluation_by_city.csv"
 MONTH_OUTPUT = OUTPUT_DIR / "evaluation_by_month.csv"
 
-FEATURES = [
-    "temperature_2m",
-    "relative_humidity_2m",
-    "precipitation",
-    "wind_speed_10m",
-    "temperature_lag_1",
-    "temperature_lag_3",
-    "temperature_lag_24",
-    "temperature_lag_168",
-    "temperature_rolling_mean_24",
-    "humidity_lag_1",
-    "precipitation_lag_1",
-    "wind_speed_lag_1",
-]
-
-TARGET = "target_temperature_next_hour"
-
-
-def metrics(actual, predicted):
-    return {
-        "MAE": mean_absolute_error(actual, predicted),
-        "RMSE": np.sqrt(mean_squared_error(actual, predicted)),
-    }
+FEATURES = FEATURE_COLUMNS
+TARGET = TARGET_COLUMN
 
 
 def main():
     df = pd.read_parquet(DATA_PATH)
     df = df.sort_values(["location", "time"]).reset_index(drop=True)
 
-    train_parts = []
-    test_parts = []
-
-    # Keep the same chronological split as the first experiment.
-    for _, city_df in df.groupby("location", sort=True):
-        city_df = city_df.sort_values("time").reset_index(drop=True)
-        cut = int(len(city_df) * 0.80)
-        train_parts.append(city_df.iloc[:cut])
-        test_parts.append(city_df.iloc[cut:])
-
-    train = pd.concat(train_parts, ignore_index=True)
-    test = pd.concat(test_parts, ignore_index=True)
-
-    linear = LinearRegression()
-    linear.fit(train[FEATURES], train[TARGET])
-
-    forest = RandomForestRegressor(
-        n_estimators=100,
-        max_depth=20,
-        min_samples_leaf=2,
-        random_state=42,
-        n_jobs=-1,
-    )
-    forest.fit(train[FEATURES], train[TARGET])
-
+    # Same chronological split as train_models.py.
+    _, test = chronological_split(df)
     test = test.copy()
-    test["prediction_persistence"] = test["temperature_2m"]
-    test["prediction_linear"] = linear.predict(test[FEATURES])
-    test["prediction_forest"] = forest.predict(test[FEATURES])
 
-    model_predictions = {
-        "Persistence baseline": "prediction_persistence",
-        "Linear Regression": "prediction_linear",
-        "Random Forest": "prediction_forest",
-    }
+    # Evaluate the saved models (run train_models.py first) so the
+    # detailed results describe exactly the models the dashboard uses.
+    model_predictions = {"Persistence baseline": "prediction_persistence"}
+    test["prediction_persistence"] = test["temperature_2m"]
+
+    for model_name, file_name in MODEL_FILES.items():
+        model_path = MODEL_DIR / file_name
+        if not model_path.exists():
+            print(f"Skipping {model_name}: {model_path} not found.")
+            continue
+
+        column = f"prediction_{file_name.removesuffix('.joblib')}"
+        model = joblib.load(model_path)
+        test[column] = model.predict(test[FEATURES])
+        model_predictions[model_name] = column
 
     city_rows = []
 

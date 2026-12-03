@@ -1,4 +1,3 @@
-
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -29,11 +28,7 @@ monthly = (
 
 plt.figure(figsize=(12, 6))
 
-for model in [
-    "Persistence baseline",
-    "Linear Regression",
-    "Random Forest",
-]:
+for model in monthly["model"].unique():
     model_data = monthly[monthly["model"] == model]
     if not model_data.empty:
         plt.plot(

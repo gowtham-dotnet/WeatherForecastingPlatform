@@ -7,4 +7,6 @@ seaborn
 scikit-learn
 joblib
 streamlit
+plotly
 pyspark
+pytest

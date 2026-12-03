@@ -18,6 +18,19 @@
   "random_state": 42,
   "training_rows": 167804,
   "testing_rows": 41952,
+  "training_period": [
+    "2019-01-08 00:00:00",
+    "2023-10-21 22:00:00"
+  ],
+  "testing_period": [
+    "2023-10-21 23:00:00",
+    "2024-12-31 22:00:00"
+  ],
+  "model_files": {
+    "Linear Regression": "linear_regression.joblib",
+    "Random Forest": "random_forest.joblib",
+    "Gradient Boosting": "gradient_boosting.joblib"
+  },
   "metrics": [
     {
       "model": "Persistence baseline",
@@ -26,8 +39,18 @@
     },
     {
       "model": "Linear Regression",
-      "MAE": 0.36938126074852984,
-      "RMSE": 0.5178145845704855
+      "MAE": 0.36938126074853,
+      "RMSE": 0.5178145845704856
+    },
+    {
+      "model": "Random Forest",
+      "MAE": 0.3615333363381786,
+      "RMSE": 0.5079696886848422
+    },
+    {
+      "model": "Gradient Boosting",
+      "MAE": 0.3626567962230746,
+      "RMSE": 0.5074905616962722
     }
   ]
 }

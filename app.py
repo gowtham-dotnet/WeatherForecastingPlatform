@@ -1,4 +1,3 @@
-
 from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -6,6 +5,7 @@ import json
 
 import joblib
 import pandas as pd
+import plotly.express as px
 import streamlit as st
 
 from src.data.live_weather import (
@@ -13,6 +13,7 @@ from src.data.live_weather import (
     build_latest_features,
 )
 from src.evaluation.live_forecast_log import record_forecast
+from src.models.train_models import MODEL_DIR, MODEL_FILES
 
 
 # ============================================================
@@ -31,15 +32,18 @@ FEATURES_PATH = (
     / "weather_forecasting_features.parquet"
 )
 
-MODEL_DIR = ROOT / "models" / "trained"
 METADATA_PATH = MODEL_DIR / "model_metadata.json"
 EVALUATION_PATH = ROOT / "reports" / "model_evaluation.csv"
 CITY_EVALUATION_PATH = ROOT / "reports" / "evaluation_by_city.csv"
 LOG_PATH = ROOT / "reports" / "live_forecast_log.csv"
+SCALABILITY_PATH = ROOT / "reports" / "scalability_results_v2.csv"
+SCALABILITY_METADATA_PATH = (
+    ROOT / "reports" / "scalability_metadata_v2.json"
+)
 
 MODEL_PATHS = {
-    "Random Forest": MODEL_DIR / "random_forest.joblib",
-    "Linear Regression": MODEL_DIR / "linear_regression.joblib",
+    name: MODEL_DIR / file_name
+    for name, file_name in MODEL_FILES.items()
 }
 
 
@@ -94,7 +98,6 @@ required_paths = [
     HISTORY_PATH,
     FEATURES_PATH,
     METADATA_PATH,
-    *MODEL_PATHS.values(),
 ]
 
 missing_paths = [
@@ -198,7 +201,7 @@ st.header("Live one-hour-ahead temperature forecast")
 
 st.caption(
     "Recent hourly weather data is retrieved from the Open-Meteo "
-    "Forecast API. Both saved machine-learning models are evaluated "
+    "Forecast API. All saved machine-learning models are evaluated "
     "on the same feature row. API values may be modelled estimates "
     "rather than direct weather-station observations."
 )
@@ -286,7 +289,7 @@ if st.button("Refresh live forecast", type="primary"):
 
                 live_predictions[model_name] = model_prediction
 
-            # Both models predict the hour after the input hour.
+            # Every model predicts the hour after the input hour.
             target_time = input_time + pd.Timedelta(hours=1)
 
             # The selected model controls the main metric displayed.
@@ -452,12 +455,17 @@ st.subheader(
 )
 
 if not chart_history.empty:
-    st.line_chart(
-        chart_history.set_index("time"),
+    history_figure = px.line(
+        chart_history,
+        x="time",
         y="temperature_2m",
-        x_label="Time",
-        y_label="Temperature (°C)",
+        labels={
+            "time": "Time",
+            "temperature_2m": "Temperature (°C)",
+        },
     )
+    history_figure.update_layout(hovermode="x unified")
+    st.plotly_chart(history_figure, width="stretch")
 else:
     st.info("There are no temperatures to plot for this period.")
 
@@ -572,38 +580,42 @@ if EVALUATION_PATH.exists():
                 key="overall_metric_choice",
             )
 
-            overall_chart = evaluation.set_index("model")[
-                [metric_choice]
-            ]
-
-            st.bar_chart(
-                overall_chart,
+            overall_figure = px.bar(
+                evaluation.sort_values(metric_choice),
+                x="model",
                 y=metric_choice,
-                width="stretch",
+                text_auto=".3f",
+                labels={
+                    "model": "Model",
+                    metric_choice: f"{metric_choice} (°C)",
+                },
             )
+            st.plotly_chart(overall_figure, width="stretch")
 
             baseline_rows = evaluation[
                 evaluation["model"] == "Persistence baseline"
             ]
-            rf_rows = evaluation[
-                evaluation["model"] == "Random Forest"
+            ml_rows = evaluation[
+                evaluation["model"] != "Persistence baseline"
             ]
 
-            if not baseline_rows.empty and not rf_rows.empty:
+            if not baseline_rows.empty and not ml_rows.empty:
                 baseline_mae = float(
                     baseline_rows.iloc[0]["MAE"]
                 )
-                rf_mae = float(rf_rows.iloc[0]["MAE"])
+                best_row = ml_rows.loc[ml_rows["MAE"].idxmin()]
+                best_mae = float(best_row["MAE"])
 
                 if baseline_mae > 0:
                     improvement = (
-                        (baseline_mae - rf_mae)
+                        (baseline_mae - best_mae)
                         / baseline_mae
                         * 100
                     )
 
                     st.metric(
-                        "Random Forest MAE reduction vs baseline",
+                        f"Best model ({best_row['model']}) MAE "
+                        "reduction vs baseline",
                         f"{improvement:.1f}%",
                     )
 
@@ -647,17 +659,19 @@ if CITY_EVALUATION_PATH.exists():
                 key="city_metric_choice",
             )
 
-            city_chart = city_evaluation.pivot(
-                index="city",
-                columns="model",
-                values=city_metric,
+            city_figure = px.bar(
+                city_evaluation,
+                x="city",
+                y=city_metric,
+                color="model",
+                barmode="group",
+                labels={
+                    "city": "City",
+                    "model": "Model",
+                    city_metric: f"{city_metric} (°C)",
+                },
             )
-
-            st.bar_chart(
-                city_chart,
-                y=list(city_chart.columns),
-                width="stretch",
-            )
+            st.plotly_chart(city_figure, width="stretch")
 
         else:
             st.warning(
@@ -671,7 +685,89 @@ if CITY_EVALUATION_PATH.exists():
 
 
 # ============================================================
-# 11. Recent live forecast log
+# 11. Data-processing performance (Pandas vs Spark)
+# ============================================================
+
+st.divider()
+st.header("Data-processing performance: Pandas vs Apache Spark")
+
+if SCALABILITY_PATH.exists():
+    try:
+        scalability = pd.read_csv(SCALABILITY_PATH)
+
+        st.caption(
+            "Median time of a grouped weather aggregation as the "
+            "dataset is scaled. Larger sizes repeat historical rows to "
+            "create a heavier workload; they are not new observations."
+        )
+
+        timing_columns = {
+            "aggregation_median_seconds": "Aggregation (median)",
+            "dataframe_creation_seconds": "DataFrame creation",
+        }
+        timing_choice = st.selectbox(
+            "Timing to compare",
+            list(timing_columns),
+            format_func=timing_columns.get,
+            key="scalability_timing_choice",
+        )
+        log_scale = st.checkbox(
+            "Logarithmic time axis",
+            value=True,
+            key="scalability_log_scale",
+        )
+
+        scalability_figure = px.line(
+            scalability,
+            x="records",
+            y=timing_choice,
+            color="engine",
+            markers=True,
+            log_y=log_scale,
+            labels={
+                "records": "Records processed",
+                "engine": "Engine",
+                timing_choice: "Seconds",
+            },
+        )
+        st.plotly_chart(scalability_figure, width="stretch")
+
+        st.dataframe(
+            scalability,
+            hide_index=True,
+            width="stretch",
+        )
+
+        if SCALABILITY_METADATA_PATH.exists():
+            with open(
+                SCALABILITY_METADATA_PATH, "r", encoding="utf-8"
+            ) as file:
+                scalability_metadata = json.load(file)
+
+            with st.expander("Experiment set-up and limitations"):
+                st.write(
+                    f"**Spark:** {scalability_metadata.get('spark_version')} "
+                    f"({scalability_metadata.get('spark_master')}), "
+                    f"**Python:** {scalability_metadata.get('python_version')}, "
+                    f"**Platform:** {scalability_metadata.get('platform')}"
+                )
+                st.write(scalability_metadata.get("timing_method", ""))
+                for limitation in scalability_metadata.get(
+                    "limitations", []
+                ):
+                    st.write(f"- {limitation}")
+
+    except Exception as exc:
+        st.warning(f"Could not display scalability results: {exc}")
+else:
+    st.info(
+        "No scalability results found. Run "
+        "`python -m src.evaluation.scalability_experiment_v2`."
+    )
+
+
+# ============================================================
+# 12. Recent live forecast log
 # ============================================================
 
 st.divider()
@@ -721,7 +817,7 @@ else:
 
 
 # ============================================================
-# 12. About this platform
+# 13. About this platform
 # ============================================================
 
 with st.expander("About this platform and its limitations"):
@@ -732,8 +828,8 @@ with st.expander("About this platform and its limitations"):
 
     st.write(
         "The live forecast section requests recent hourly data from "
-        "the Open-Meteo Forecast API and applies both available saved "
-        "machine-learning models to the same feature row."
+        "the Open-Meteo Forecast API and applies every available saved "
+        "machine-learning model to the same feature row."
     )
 
     st.write(

@@ -20,6 +20,16 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
+## Trained models
+
+The trained models are too large for git (Random Forest is about 380 MB). They are attached to the GitHub release **v2.0** with the processed data. To use them without retraining:
+
+```bash
+gh release download v2.0 --pattern "*.joblib" --dir models/trained
+```
+
+Or download `linear_regression.joblib`, `random_forest.joblib` and `gradient_boosting.joblib` from the release page into `models/trained/`. They need scikit-learn 1.9.1 (pinned in `requirements.txt`). Release v1.0 holds the original 12-feature models.
+
 ## Pipeline
 
 Run the commands from the project root, in this order:

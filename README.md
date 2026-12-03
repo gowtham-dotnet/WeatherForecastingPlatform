@@ -26,8 +26,8 @@ Run the commands from the project root, in this order:
 
 | Step | Command | Output |
 |---|---|---|
-| 1. Download data | `python -m src.data.ingestion` | `data/raw/multi_city/` |
-| 2. Validate and combine cities | `python -m src.data.validate_multicity` | `data/processed/weather_multicity_2019_2024.parquet` |
+| 1. Restore the data snapshot | `python -m src.data.snapshot` | `data/processed/weather_multicity_2019_2024.parquet` |
+| 2. (Optional) Re-download | `python -m src.data.ingestion` then `python -m src.data.validate_multicity` | `data/raw/multi_city/`, `data/processed/weather_multicity_2019_2024_redownload.parquet` |
 | 3. Exploratory analysis | `python -m src.visualization.exploratory_analysis` | `reports/figures/`, `reports/eda_city_summary.csv` |
 | 4. (Optional) Load into SQLite | `python -m src.database.weather_database` | `data/database/weather.db` |
 | 5. Build features | `python -m src.features.build_features` | `data/processed/weather_forecasting_features.parquet` |
@@ -38,7 +38,23 @@ Run the commands from the project root, in this order:
 | 10. Pandas vs Spark scalability | `python -m src.evaluation.scalability_experiment_v3` (add `--scales 100 --append` for a larger size) then `python -m src.evaluation.plot_scalability_v3` | `reports/scalability_results_v3.csv`, figure |
 | 11. Dashboard | `streamlit run app.py` | |
 
+### Data snapshot
+
+Every reported result uses the dataset in `data/snapshot/` (210,432 hourly records, SHA-256 checksum in `SNAPSHOT.json`). It is kept in the repository because the original data can no longer be downloaded again. Open-Meteo's default archive model has changed since it was downloaded, and a new download now differs in about 92% of rows (mean difference 0.5 °C). `python -m src.data.snapshot --check` verifies the checksum without changing anything.
+
+The download script now asks for a named model (`ecmwf_ifs`), so future downloads stay the same if the default changes again. When `data/processed/` already holds the snapshot, `validate_multicity` writes a separate `..._redownload.parquet` file instead of overwriting it. Pass `--overwrite-snapshot` to replace it on purpose.
+
 `src/data/clean_data.py` and `src/data/inspect_data.py` come from the earlier single-city (Dublin) stage. `scalability_experiment.py` (v1) and `scalability_experiment_v2.py` are superseded by v3. They are kept for the record.
+
+### Pandas vs Spark on Windows
+
+The benchmark runs on Windows, macOS and Linux. On Windows, Spark also needs Hadoop's `winutils.exe` to write Parquet files:
+
+1. Download `winutils.exe` and `hadoop.dll` for Hadoop 3.x and put them in `C:\hadoop\bin`.
+2. Set `HADOOP_HOME=C:\hadoop` and add `%HADOOP_HOME%\bin` to `PATH`.
+3. Open a new terminal.
+
+The script checks for these files before it starts. Peak memory is measured as the peak working set on Windows and as maximum resident set size on macOS/Linux. Close other heavy programs while it runs; the 100× size needs about 10 GB of RAM.
 
 ## Live evaluation
 
@@ -80,6 +96,8 @@ The tests check that:
 - the Met Éireann client rejects data from the wrong station and skips missing readings
 - the live accuracy summary scores models and the persistence baseline correctly
 - the Diebold–Mariano test behaves correctly
+- the data snapshot matches its checksum
+- the scalability benchmark imports and measures memory without the Unix-only `resource` module, as on Windows
 
 ## Method summary
 

@@ -29,7 +29,6 @@ import math
 import multiprocessing as mp
 import os
 import platform
-import resource
 import shutil
 import statistics
 import sys
@@ -127,6 +126,17 @@ def feature_checksums(df):
 
 
 def peak_rss_mb_self():
+    """Peak resident memory of this process, in MB, on any OS."""
+
+    if sys.platform == "win32":
+        # The resource module does not exist on Windows; the peak
+        # working set is the equivalent measure.
+        import psutil
+
+        return psutil.Process().memory_info().peak_wset / (1024 * 1024)
+
+    import resource
+
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     # macOS reports bytes; Linux reports kilobytes.
     divisor = 1024 * 1024 if sys.platform == "darwin" else 1024
@@ -463,6 +473,25 @@ def timed_spark(function):
     return value, {"total_seconds": seconds, "peak_memory_mb": sampler.peak_mb}
 
 
+def check_windows_hadoop():
+    """
+    Spark needs Hadoop's winutils.exe to write files on Windows. Fail
+    early with instructions instead of deep inside a Spark job.
+    """
+
+    if sys.platform != "win32":
+        return
+    home = os.environ.get("HADOOP_HOME")
+    if not home or not (Path(home) / "bin" / "winutils.exe").exists():
+        raise RuntimeError(
+            "On Windows, Spark needs winutils.exe to write Parquet files. "
+            "Download winutils.exe and hadoop.dll for Hadoop 3.x, put them "
+            "in C:\\hadoop\\bin, set HADOOP_HOME=C:\\hadoop and add "
+            "%HADOOP_HOME%\\bin to PATH, then open a new terminal. "
+            "See the README (Pandas vs Spark on Windows)."
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -478,6 +507,7 @@ def main():
 
     if not SOURCE_PATH.exists():
         raise FileNotFoundError(f"Dataset not found: {SOURCE_PATH}")
+    check_windows_hadoop()
 
     base_df = pd.read_parquet(SOURCE_PATH)
     base_count = len(base_df)
@@ -654,7 +684,8 @@ def main():
                 "Copies are benchmark workload, not new observations."
             ),
             "memory_method": (
-                "Pandas: peak RSS of a fresh process per run. Spark: "
+                "Pandas: peak RSS (Windows: peak working set) of a fresh "
+                "process per run. Spark: "
                 "sampled peak RSS of the Python driver plus JVM "
                 "(includes JVM heap reserved earlier in the session)."
             ),

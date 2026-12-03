@@ -1,6 +1,10 @@
 from pathlib import Path
 
+import argparse
+
 import pandas as pd
+
+from src.data.snapshot import processed_is_snapshot
 
 
 # --------------------------------------------------
@@ -145,6 +149,17 @@ def report_city_quality(city, df):
 def main():
     """Load, inspect, combine, and save all four city datasets."""
 
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--overwrite-snapshot",
+        action="store_true",
+        help=(
+            "Replace data/processed even if it holds the frozen snapshot "
+            "used for the reported results."
+        ),
+    )
+    args = parser.parse_args()
+
     print("MULTI-CITY WEATHER DATA VALIDATION")
     print(f"Raw data directory: {RAW_DIR}")
 
@@ -196,6 +211,18 @@ def main():
     output_path = (
         PROCESSED_DIR / "weather_multicity_2019_2024.parquet"
     )
+
+    # Never silently replace the dataset behind the reported results:
+    # a fresh download differs because Open-Meteo's models change.
+    if processed_is_snapshot() and not args.overwrite_snapshot:
+        output_path = (
+            PROCESSED_DIR / "weather_multicity_2019_2024_redownload.parquet"
+        )
+        print(
+            "\nNOTE: data/processed holds the frozen snapshot used for the "
+            "reported results, so the new data is saved separately. Use "
+            "--overwrite-snapshot to replace it."
+        )
 
     combined_df.to_parquet(
         output_path,

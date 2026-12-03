@@ -1,0 +1,28 @@
+{
+  "file": "weather_multicity_2019_2024.parquet",
+  "sha256": "f5aee62ec69f7e2dd5e57577c901e7c9172bd88e915932638bb7f3cedcb8a813",
+  "records": 210432,
+  "columns": [
+    "time",
+    "location",
+    "temperature_2m",
+    "relative_humidity_2m",
+    "precipitation",
+    "wind_speed_10m"
+  ],
+  "cities": [
+    "Cork",
+    "Dublin",
+    "Galway",
+    "Limerick"
+  ],
+  "period": [
+    "2019-01-01 00:00:00",
+    "2024-12-31 23:00:00"
+  ],
+  "timezone": "Europe/Dublin (local wall-clock, naive timestamps)",
+  "source": "Open-Meteo Historical Weather API (https://archive-api.open-meteo.com/v1/archive), default model at the time of download",
+  "licence": "CC BY 4.0 - Weather data by Open-Meteo.com",
+  "why_frozen": "Open-Meteo's default archive model has changed since this data was downloaded. A re-download in December 2026 differed in about 92% of rows (mean absolute temperature difference 0.5 C), so the results in reports/ can only be reproduced from this snapshot.",
+  "used_by": "All reported results: features, tuning, training, evaluation, scalability."
+}

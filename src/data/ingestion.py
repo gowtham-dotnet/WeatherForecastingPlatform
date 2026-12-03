@@ -20,6 +20,11 @@ OUTPUT_DIR = PROJECT_ROOT / "data" / "raw" / "multi_city"
 
 BASE_URL = "https://archive-api.open-meteo.com/v1/archive"
 
+# Request a named model so future downloads are reproducible: the API
+# default ("best_match") has changed over time. The frozen snapshot in
+# data/snapshot/ predates this setting (see data/snapshot/SNAPSHOT.json).
+WEATHER_MODEL = "ecmwf_ifs"
+
 START_DATE = "2019-01-01"
 END_DATE = "2024-12-31"
 
@@ -64,6 +69,7 @@ def download_city_weather(
         "end_date": END_DATE,
         "hourly": ",".join(WEATHER_VARIABLES),
         "timezone": "Europe/Dublin",
+        "models": WEATHER_MODEL,
     }
 
     print(f"\nDownloading {city}...")
@@ -179,6 +185,7 @@ def main() -> None:
         "end_date": END_DATE,
         "timezone": "Europe/Dublin",
         "variables": WEATHER_VARIABLES,
+        "model": WEATHER_MODEL,
         "collection_started_utc": (
             datetime.now(timezone.utc).isoformat()
         ),

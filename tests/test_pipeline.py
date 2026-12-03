@@ -213,3 +213,45 @@ def test_live_summary_includes_persistence_once_per_hour():
     assert summary.loc[PERSISTENCE, "matched_forecasts"] == 1
     assert summary.loc[PERSISTENCE, "MAE_C"] == 2.0
     assert set(summary["reference"]) == {"Met Éireann station"}
+
+
+# ---------------- scalability portability ----------------
+
+def test_scalability_v3_imports_without_resource_module(monkeypatch):
+    import importlib
+    import sys
+
+    monkeypatch.setitem(sys.modules, "resource", None)  # as on Windows
+    module = importlib.import_module("src.evaluation.scalability_experiment_v3")
+    importlib.reload(module)
+
+
+def test_peak_memory_uses_working_set_on_windows(monkeypatch):
+    import sys
+    import types
+    from src.evaluation import scalability_experiment_v3 as v3
+
+    fake_psutil = types.SimpleNamespace(Process=lambda: types.SimpleNamespace(
+        memory_info=lambda: types.SimpleNamespace(peak_wset=512 * 1024 * 1024)))
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setitem(sys.modules, "psutil", fake_psutil)
+    monkeypatch.setitem(sys.modules, "resource", None)
+    assert v3.peak_rss_mb_self() == 512
+
+
+def test_windows_without_winutils_fails_early(monkeypatch):
+    import sys
+    from src.evaluation import scalability_experiment_v3 as v3
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.delenv("HADOOP_HOME", raising=False)
+    with pytest.raises(RuntimeError, match="winutils"):
+        v3.check_windows_hadoop()
+
+
+# ---------------- data snapshot ----------------
+
+def test_snapshot_checksum_matches_manifest():
+    from src.data.snapshot import manifest, verify_snapshot
+
+    assert verify_snapshot() == manifest()["sha256"]

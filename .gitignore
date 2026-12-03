@@ -37,3 +37,6 @@ data/benchmark/
 
 # Scheduled live-cycle output
 logs/
+
+# Frozen dataset behind all reported results (see data/snapshot/SNAPSHOT.json)
+!data/snapshot/
